@@ -1,0 +1,12 @@
+{
+  "slug": "booknare",
+  "name": "책나래",
+  "schema": "booknare",
+  "db_role": "booknare_dev",
+  "bucket": "booknare",
+  "function": "booknare-fn",
+  "secret_prefix": "BOOKNARE_",
+  "supabase_ref": "psupfmarnyxontorftio",
+  "url": "https://apps.bmrschool.net/booknare/",
+  "template": "bmr-app-templates v2"
+}
