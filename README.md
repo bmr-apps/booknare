@@ -433,9 +433,12 @@ push 할 때마다 GitHub Actions 의 **'공용 주소 점검'** (`.github/workf
 ## 폴더
 
 ```
-index.html                  ← 지금은 '준비 중' 안내 페이지. 내 앱 화면으로 바꾸세요
+index.html                  ← 앱 뼈대 (화면은 src/main.js 가 그림)
 src/supabase.js             ← Supabase 연결 (스키마 booknare)
-src/main.js, src/style.css  ← 준비 중 페이지용 (지워도 됨)
+src/main.js                 ← 시작점: 로그인·역할 확인·화면 전환·단추 연결
+src/api.js                  ← DB 읽기·쓰기 모음
+src/ui.js, src/style.css    ← 알림·모달 등 화면 도우미와 모양
+src/views/                  ← 역할별 화면 (student.js, teacher.js)
 src/app-info.js             ← 허브에 적힌 앱 이름·설명 읽기
 src/auth.js                 ← 로그인 도우미 (구글 로그인·로그아웃·지금 사용자)
 src/store.js                ← 브라우저 저장소 도우미 (이름 앞에 'booknare:' 자동)
