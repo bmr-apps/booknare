@@ -12,8 +12,6 @@
 // 주소: https://psupfmarnyxontorftio.supabase.co/functions/v1/booknare-fn/<경로>
 //   GET  /health            DB 연결 확인
 //   GET  /hello             부른 사람(user)과 비밀값 설정 여부
-//   GET  /documents?collection=notice   documents 표에서 최근 20개
-//   POST /documents         (로그인 필요) { "collection": "notice", "data": { … } } 저장
 import postgres from 'npm:postgres@3.4.5';
 import { checkHubAuth, healthJson, type HubUser } from './lib/hub.ts';
 
@@ -62,27 +60,6 @@ Deno.serve(async (req) => {
     const user = await getUser(req);
     if (path === '/hello') {
       return json(req, 200, { app: SCHEMA, user, example_secret_set: Boolean(secret('EXAMPLE_KEY')), time: new Date().toISOString() });
-    }
-    if (!db) return json(req, 503, { error: '서버 설정이 아직 끝나지 않았습니다 (DB 연결 정보 없음).' });
-    if (path === '/documents' && req.method === 'GET') {
-      const c = new URL(req.url).searchParams.get('collection') ?? '';
-      if (!c || c.length > 100) return json(req, 400, { error: 'collection 을 적어 주세요.' });
-      // 함수는 표 주인 역할로 접속하므로 RLS 를 거치지 않는다 → 보여 줄 범위는 여기 코드에서 직접 정한다
-      const rows = await db`select id, collection, data, owner, created_at from ${db(SCHEMA)}.documents
-        where collection = ${c} order by created_at desc limit 20`;
-      return json(req, 200, { documents: rows });
-    }
-    if (path === '/documents' && req.method === 'POST') {
-      if (!user) return json(req, 401, { error: '로그인이 필요합니다.' });
-      const t = await req.text();
-      if (t.length > 16384) return json(req, 413, { error: '요청이 너무 큽니다.' });
-      let b: { collection?: unknown; data?: unknown };
-      try { b = JSON.parse(t); } catch { return json(req, 400, { error: 'JSON 형식이 아닙니다.' }); }
-      if (typeof b.collection !== 'string' || !b.collection || b.collection.length > 100) return json(req, 400, { error: 'collection 형식이 올바르지 않습니다.' });
-      if (typeof b.data !== 'object' || b.data === null || Array.isArray(b.data)) return json(req, 400, { error: 'data 는 JSON 객체여야 합니다.' });
-      const [row] = await db`insert into ${db(SCHEMA)}.documents (collection, data, owner)
-        values (${b.collection}, ${db.json(b.data as Record<string, never>)}, ${user.id}) returning id, collection, data, owner, created_at`;
-      return json(req, 201, row);
     }
     return json(req, 404, { error: '없는 경로입니다.' });
   } catch (e) {

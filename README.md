@@ -115,6 +115,8 @@ await supabase.from('documents').delete().eq('id', id);
 
 ## 4. JSON 문서 방식으로 시작하기
 
+> **책나래는 `documents` 표를 쓰지 않습니다.** 누구나 읽을 수 있는 표라서 브라우저 권한과 서버 함수 기능을 모두 막았습니다. 아래는 참고용 예제입니다.
+
 처음부터 표를 설계하지 않아도 되도록 **`booknare.documents`** 표를 하나 만들어 두었습니다.
 `collection`(종류) + `data`(JSON) 구조라, 새 칸이 필요하면 JSON 에 그냥 넣으면 됩니다.
 
@@ -302,10 +304,10 @@ import { supabase, FN_URL } from './supabase.js';
 const { data } = await supabase.functions.invoke('booknare-fn/hello', { method: 'GET' });
 // 직접 부르기
 const { data: { session } } = await supabase.auth.getSession();
-const r = await fetch(`${FN_URL}/documents?collection=notice`, { headers: session ? { Authorization: `Bearer ${session.access_token}` } : {} });
+const r = await fetch(`${FN_URL}/hello`, { headers: session ? { Authorization: `Bearer ${session.access_token}` } : {} });
 ```
 
-시작 함수가 보여 주는 것: 부른 사람 확인(`/hello`), 앱 전용 비밀값 읽기(`BOOKNARE_*`), 내 스키마 조회·저장(`/documents`, 내 DB 계정으로 접속).
+시작 함수가 보여 주는 것: 부른 사람 확인(`/hello`), 앱 전용 비밀값 읽기(`BOOKNARE_*`), DB 연결 확인(`/health`).
 
 **바꾸는 순서**
 
