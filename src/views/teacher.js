@@ -1,9 +1,11 @@
 // 교사·관리자 화면
-import { esc, loadingBox, openModal, shortTime } from '../ui.js';
+import { roomTitle } from '../labels.js';
+import { S } from '../state.js';
+import { $, esc, loadingBox, openModal, shortTime } from '../ui.js';
 
 const GIFT_SOON = '짝에게 보내기 기능은 다음 단계에서 열려요. 지금은 설정만 저장돼요.';
 
-export function roomsView(S) {
+export function roomsView() {
   const f = S.roomFilter;
   const head = `<div class="page-head"><div><h1>수업방 관리</h1><p>학년도마다 수업방을 만들고 입장 코드를 학생에게 알려 주세요. 다른 선생님의 수업방은 보기만 할 수 있어요.</p></div></div>
   <div class="card mb"><form id="roomForm" class="inline-fields"><div class="field grow-2"><label for="rmName">수업방 이름</label><input type="text" id="rmName" name="name" maxlength="100" placeholder="예: 2학년 3반 국어"></div>
@@ -19,7 +21,7 @@ export function roomsView(S) {
     <h3>${esc(r.name)}</h3><p class="muted small">담당: ${esc(r.teacher)} · 학생 ${r.memberCount}명</p>
     <div class="code"><span>${esc(r.code)}</span><button class="btn ghost sm" data-act="copyCode" data-code="${esc(r.code)}">복사</button></div>
     ${r.canEdit ? `<label class="check" title="${GIFT_SOON}"><input type="checkbox" class="room-gift" ${id}${r.gift_enabled ? ' checked' : ''}${S.giftAllowed ? '' : ' disabled'}> 짝에게 보내기 ${S.giftAllowed ? '<span class="muted">(다음 단계에서 열려요)</span>' : '<span class="muted">(관리자가 학교 전체에서 껐어요)</span>'}</label>` : ''}
-    <div class="btn-row"><button class="btn sm" data-act="openRoster" ${id}>명단${r.canEdit ? ' 관리' : ' 보기'}</button>${r.canEdit ? `<button class="btn sm ghost" data-act="editRoom" ${id}>수정</button><button class="btn sm ghost" data-act="newCode" ${id}>새 코드</button><button class="btn sm ghost" data-act="archiveRoom" ${id}>${r.archived ? '복원' : '보관'}</button>` : ''}</div></div>`;
+    <div class="btn-row"><button class="btn sm" data-act="openRoster" ${id}>명단${r.canEdit ? ' 관리' : ' 보기'}</button><button class="btn sm" data-act="dashRoom" ${id}>현황판</button><button class="btn sm" data-act="openFeed" ${id}>일지 보기</button>${r.canEdit ? `<button class="btn sm" data-act="amOpen" ${id}>일지 회차</button>` : ''}${r.canEdit ? `<button class="btn sm ghost" data-act="editRoom" ${id}>수정</button><button class="btn sm ghost" data-act="newCode" ${id}>새 코드</button><button class="btn sm ghost" data-act="archiveRoom" ${id}>${r.archived ? '복원' : '보관'}</button>` : ''}</div></div>`;
   };
   const empty = S.rooms.length
     ? '<div class="empty"><h3>조건에 맞는 수업방이 없어요</h3><p>위의 학년도와 보기 조건을 바꿔 보세요.</p></div>'
@@ -27,22 +29,45 @@ export function roomsView(S) {
   return head + filters + (list.length ? `<div class="room-grid">${list.map(card).join('')}</div>` : empty);
 }
 
+const bulkText = (n) => (n ? `${n}명 고름` : '학생을 고르면 한꺼번에 옮길 수 있어요');
+/** 고른 학생 수에 맞춰 옮기기 띠를 고침 (명단 전체를 다시 그리지 않음) */
+export function bulkSync() {
+  const n = Object.keys(S.rsel).length, total = document.querySelectorAll('.rs-ck').length;
+  $('#bulkBar').classList.toggle('on', n > 0);
+  $('#bulkBar button').disabled = !n;
+  $('#bulkCount').textContent = bulkText(n);
+  $('#rsAll').checked = n > 0 && n === total;
+  $('#rsAll').indeterminate = n > 0 && n < total;
+}
+
+export function demoModal() {
+  const rooms = S.rooms.filter((r) => r.teacher_id === S.me.id && !r.archived && !r.name.startsWith('[시범] '));
+  openModal(`<div class="modal-head"><h3>교사 시범</h3></div><div class="modal-body"><p>학생 자격으로 서평과 일지를 직접 써 볼 수 있어요. 학생 정보 등록과 수업방 입장은 자동으로 돼요.</p>
+  <div class="demo-pick"><label><span><input type="radio" name="demoWhere" value="" checked><b>시범용 수업방</b></span><span class="small muted">나만의 시범방에서 연습해요. 학생들에게는 보이지 않아요. 처음 누르면 자동으로 만들어져요.</span></label>
+  <label><span><input type="radio" name="demoWhere" value="real"${rooms.length ? '' : ' disabled'}><b>실제 수업방</b></span><span class="small muted">학생들과 같은 방에 들어가 시범을 보여요. 일지와 공개한 서평이 학생에게 보이고, 현황판 통계에서는 빠져요.</span>${rooms.length
+    ? `<select id="demoRoom" aria-label="시범을 보일 수업방">${rooms.map((r) => `<option value="${esc(r.id)}">${esc(roomTitle(r))}</option>`).join('')}</select>` : '<span class="small muted">담당 수업방이 없어요.</span>'}</label></div></div>
+  <div class="modal-foot"><button class="btn" data-act="closeModal">취소</button><button class="btn primary" data-act="startDemo">시범 시작</button></div>`, { mid: true });
+}
+
 export function editRoomModal(r) {
   openModal(`<div class="modal-head"><h3>수업방 수정</h3></div><form id="editRoomForm" data-id="${esc(r.id)}"><div class="modal-body"><div class="field"><label for="erName">수업방 이름</label><input type="text" id="erName" name="name" maxlength="100" value="${esc(r.name)}"></div><div class="field"><label for="erYear">학년도</label><input type="text" id="erYear" name="year" inputmode="numeric" maxlength="4" data-digits value="${esc(r.school_year)}"></div></div>
   <div class="modal-foot"><button class="btn" type="button" data-act="closeModal">취소</button><button class="btn primary" type="submit">저장</button></div></form>`);
 }
 
-export function rosterView(S) {
+export function rosterView() {
   const room = S.rooms?.find((r) => r.id === S.rosterId);
   if (!room || !S.roster) return loadingBox('명단을 불러오는 중…');
-  const row = (s) => `<tr><td>${esc(s.cohort)}</td><td>${esc(s.class_no)}</td><td>${esc(s.number)}</td><td><b>${esc(s.name)}</b></td><td class="muted small">${esc(s.email)}</td><td class="muted small">${esc(shortTime(s.joined_at))}</td>${room.canEdit ? `<td><button class="btn sm danger" data-act="removeMember" data-id="${esc(s.person_id)}">빼기</button></td>` : ''}</tr>`;
+  const targets = S.rooms.filter((r) => r.id !== room.id && !r.archived), n = Object.keys(S.rsel).length;
+  const bulk = `<div class="bulk-bar${n ? ' on' : ''}" id="bulkBar"><b id="bulkCount">${bulkText(n)}</b><select id="bulkTo" aria-label="옮길 수업방"><option value="">옮길 수업방 고르기…</option>${targets.map((r) => `<option value="${esc(r.id)}">${esc(roomTitle(r))} (${esc(r.teacher)})</option>`).join('')}</select>
+  <label class="check small"><input type="checkbox" id="bulkWork" checked> 이 방에서 쓴 서평·일지도 함께 옮기기</label><button class="btn primary sm" data-act="bulkMove"${n ? '' : ' disabled'}>고른 학생 옮기기</button></div>`;
+  const row = (s) => `<tr>${room.canEdit ? `<td><input type="checkbox" class="rs-ck" data-id="${esc(s.person_id)}"${S.rsel[s.person_id] ? ' checked' : ''} aria-label="${esc(s.name)} 고르기"></td>` : ''}<td>${esc(s.cohort)}</td><td>${esc(s.class_no)}</td><td>${esc(s.number)}</td><td><b>${esc(s.name)}</b></td><td class="muted small">${esc(s.email)}</td><td class="muted small">${esc(shortTime(s.joined_at))}</td>${room.canEdit ? `<td><div class="btn-row">${s.class_no === '시범' ? '' : `<button class="btn sm" data-act="openGuardians" data-id="${esc(s.person_id)}">학부모</button>`}<button class="btn sm danger" data-act="removeMember" data-id="${esc(s.person_id)}">빼기</button></div></td>` : ''}</tr>`;
   return `<div class="page-head"><div><button class="btn ghost sm back" data-act="nav" data-view="rooms">← 수업방 관리</button><h1>${esc(room.name)} <span class="muted sub-year">${esc(room.school_year)}학년도</span></h1>
   <p>담당 ${esc(room.teacher)} · 학생 ${S.roster.length}명 · 입장 코드 <b class="code-text">${esc(room.code)}</b></p></div></div>${S.roster.length
-    ? `${room.canEdit ? '<p class="muted small mb">잘못 들어온 학생은 ‘빼기’를 누르고, 맞는 수업방의 코드를 알려 주세요.</p>' : ''}<div class="table-wrap"><table class="table"><thead><tr><th>기수</th><th>반</th><th>번호</th><th>이름</th><th>계정</th><th>들어온 날</th>${room.canEdit ? '<th>명단 조정</th>' : ''}</tr></thead><tbody>${S.roster.map(row).join('')}</tbody></table></div>`
+    ? `${room.canEdit ? `<p class="muted small mb">잘못 들어온 학생은 왼쪽 칸에서 골라 옮기세요. 해가 바뀌어 옮길 때 ‘함께 옮기기’를 끄면 지난 기록이 이 방에 남아요.</p>${bulk}` : ''}<div class="table-wrap"><table class="table"><thead><tr>${room.canEdit ? '<th><input type="checkbox" id="rsAll" aria-label="모두 고르기"></th>' : ''}<th>기수</th><th>반</th><th>번호</th><th>이름</th><th>계정</th><th>들어온 날</th>${room.canEdit ? '<th>명단 조정</th>' : ''}</tr></thead><tbody>${S.roster.map(row).join('')}</tbody></table></div>`
     : `<div class="empty"><h3>아직 들어온 학생이 없어요</h3><p>학생에게 입장 코드 <b>${esc(room.code)}</b>를 알려 주세요.</p></div>`}`;
 }
 
-export function teachersView(S) {
+export function teachersView() {
   const head = `<div class="page-head"><div><h1>교사 관리</h1><p>초대한 교사는 모든 학생의 자료를 볼 수 있고, 자기 수업방을 만들 수 있어요.</p></div></div>
   <div class="card mb"><form id="teacherForm" class="inline-fields"><div class="field grow-2"><label for="tcEmail">학교 계정 이메일</label><input type="email" id="tcEmail" name="email" placeholder="teacher@bmrschool.org"></div>
   <div class="field grow"><label for="tcName">이름</label><input type="text" id="tcName" name="name" maxlength="40" placeholder="예: 김민지"></div><button class="btn primary" type="submit">초대하기</button></form>

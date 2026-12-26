@@ -1,7 +1,17 @@
 # 책나래 · 개발 안내
 
-BMR APPS 에서 준비해 드린 **빈 개발 환경**입니다. 화면, 데이터 구조, 로그인 규칙은 모두 개발자가 직접 정해서 만드시면 됩니다.
-지금 앱 주소에는 **'준비 중인 페이지입니다'** 라는 간단한 안내만 보입니다. `index.html` 을 내 앱 화면으로 바꿔 올리면 바로 바뀝니다.
+학생이 책을 읽으며 독서 일지와 서평을 쓰고, 교사·친구·학부모가 피드백을 남기는 앱입니다.
+
+| 역할 | 로그인 | 할 수 있는 일 |
+|---|---|---|
+| 학생 | 학교 구글 계정 | 서평·독서 일지 쓰기, 완성·친구 공개, 친구 글에 피드백 |
+| 교사 | 학교 구글 계정 (관리자가 등록) | 수업방, 현황판, 피드백, 일지 회차, 프롬프트·예시, 학부모 코드, 교사 시범 |
+| 관리자 | 학교 구글 계정 | 교사가 하는 일 + 교사 관리, 학교 기본 프롬프트 |
+| 학부모 | 일반 구글 계정 + 교사가 준 일회용 코드 | 자녀가 **완성한 서평**만 읽고 피드백 쓰기 |
+
+- 학부모가 읽는 완성본은 `review_finals` 에 따로 저장합니다. 쓰는 중인 글(`reviews`)과 일지(`journals`)는 학부모에게 권한이 없습니다. 이 구분을 풀지 마세요.
+- 권한은 화면이 아니라 DB(RLS 와 `security definer` 함수)가 지킵니다. 교사가 서평·일지를 볼 수 있는 학생 범위는 `booknare.can_read_student()` 에서 정합니다(학생 명단 범위는 1단계 SQL 의 정책).
+
 파비콘은 허브 카드 꾸미기에서 정한 아이콘이 자동으로 쓰입니다. 직접 바꾸고 싶으면 `index.html` 의 `link rel="icon"` 태그를 바꾸면 됩니다.
 
 > 개발 정보(접속 정보·이름·예제 코드)는 이 README 와 **BMR APPS 허브 → 대시보드 → 내 서비스 → 개발 정보**(담당자·관리자만 보임)에서 볼 수 있습니다.
@@ -34,7 +44,6 @@ npm run dev                    # http://localhost:5173/booknare/
 
 - `main` 브랜치에 올리면(push) GitHub Actions 가 빌드해서 **https://apps.bmrschool.net/booknare/** 에 자동으로 배포합니다 (1~2분).
 - Vite 프로젝트라 React, Vue, Svelte 등 원하는 도구를 더해도 됩니다. `vite.config.js` 의 `base: '/booknare/'` 는 그대로 두세요.
-- 지금 들어 있는 것은 준비 중 안내 페이지(`index.html`, `src/main.js`, `src/style.css`)와 연결 도우미 `src/supabase.js`, `src/app-info.js` 뿐입니다. 마음대로 지우고 바꾸셔도 됩니다.
 
 ## 2. 데이터베이스 접속
 
@@ -438,9 +447,13 @@ push 할 때마다 GitHub Actions 의 **'공용 주소 점검'** (`.github/workf
 index.html                  ← 앱 뼈대 (화면은 src/main.js 가 그림)
 src/supabase.js             ← Supabase 연결 (스키마 booknare)
 src/main.js                 ← 시작점: 로그인·역할 확인·화면 전환·단추 연결
-src/api.js                  ← DB 읽기·쓰기 모음
+src/nav.js, src/state.js    ← 화면 전환·자료 불러오기, 화면이 함께 쓰는 상태
+src/api.js, src/api/        ← DB 읽기·쓰기 모음 (수업방·서평·일지·학부모)
+src/content.js              ← 질문·단계·프롬프트·예시·카드 문구
+src/progress.js             ← 완료 판단과 진행률
+src/review/                 ← 서평 편집기 (자동 저장·일지·문학 활동·내 질문·조언·문서로 복사)
 src/ui.js, src/style.css    ← 알림·모달 등 화면 도우미와 모양
-src/views/                  ← 역할별 화면 (student.js, teacher.js)
+src/views/                  ← 역할별 화면 (학생·교사·현황판·일지·친구 서평·프롬프트·학부모)
 src/app-info.js             ← 허브에 적힌 앱 이름·설명 읽기
 src/auth.js                 ← 로그인 도우미 (구글 로그인·로그아웃·지금 사용자)
 src/store.js                ← 브라우저 저장소 도우미 (이름 앞에 'booknare:' 자동)

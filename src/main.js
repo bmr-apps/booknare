@@ -3,78 +3,118 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './style.css';
 import { loginWithGoogle, logout, onUserChange } from './auth.js';
 import * as api from './api.js';
-import { $, LOGO, closeModal, confirmBox, copyText, errMsg, esc, fail, toast } from './ui.js';
-import { guestView, joinConfirmModal, profileView, studentLabel, studentRoomsView } from './views/student.js';
-import { editRoomModal, roomsView, rosterView, teachersView } from './views/teacher.js';
+import { assignById, roomTitle, studentLabel } from './labels.js';
+import { go, reload, render, setup } from './nav.js';
+import { myqAnswered, setRv, trimS } from './progress.js';
+import { actions as advice, advHas, advSel, ADV_STAGES, editorFloat } from './review/advice.js';
+import { bkSync, flush, hasUnsaved, leaveEditor, markRaw } from './review/autosave.js';
+import { actions as editor, editorView, homeView, startEditor } from './review/editor.js';
+import { actions as docs } from './review/export.js';
+import { actions as journal, jFlush, jMark, jq, journalCurrent } from './review/journal.js';
+import { actions as literature, cmClose, cmMap, copiedFromCard, openCmProfile, setX } from './review/literature.js';
+import { actions as questions, myqById, myqSave } from './review/questions.js';
+import { S, resetState } from './state.js';
+import { session } from './store.js';
+import { $, LOGO, autosize, autosizeAll, closeModal, confirmBox, copyText, errMsg, esc, fail, setHtml, toast } from './ui.js';
+import { actions as dashboard, dashView, studentOverviewView } from './views/dashboard.js';
+import { actions as feed, feedView } from './views/feed.js';
+import { actions as guardian, codeView, finalsView, forms as guardianForms, loadFinals } from './views/guardian.js';
+import { actions as peers, pubsView } from './views/peers.js';
+import { actions as prompts, promptsView } from './views/prompts.js';
+import { activeRooms, guestView, joinConfirmModal, leaveRoomModal, profileView, studentRoomsView } from './views/student.js';
+import { bulkSync, demoModal, editRoomModal, roomsView, rosterView, teachersView } from './views/teacher.js';
 
 const APP_URL = new URL(import.meta.env.BASE_URL, location.origin).href;
-const fresh = () => ({ me: null, outsider: '', view: '', myRooms: null, justJoined: null, rooms: null, giftAllowed: true, rosterId: null, roster: null, teachers: null, roomFilter: { year: 'all', mine: false, archived: false } });
-let S = fresh();
 
 /* ───────── 그리기 ───────── */
-const VIEWS = { guest: guestView, profile: profileView, srooms: studentRoomsView, rooms: roomsView, roster: rosterView, teachers: teachersView };
-const NAV = {
-  student: [['srooms', '수업방'], ['profile', '내 정보']],
-  teacher: [['rooms', '수업방 관리']],
-  admin: [['rooms', '수업방 관리'], ['teachers', '교사 관리']],
+const VIEWS = {
+  guest: guestView, profile: profileView, srooms: studentRoomsView, home: homeView, editor: editorView, feed: feedView, pubs: pubsView,
+  dash: dashView, student: studentOverviewView, rooms: roomsView, roster: rosterView, prompts: promptsView, teachers: teachersView,
+  gcode: codeView, gfinals: finalsView,
 };
-const ROLE_NAME = { admin: '관리자', teacher: '교사', student: '학생' };
+const NAV = {
+  student: [['home', '내 서평'], ['feed', '우리 반 일지'], ['pubs', '친구들 서평'], ['srooms', '수업방'], ['profile', '내 정보']],
+  teacher: [['dash', '현황판'], ['rooms', '수업방 관리'], ['prompts', '프롬프트·예시']],
+  admin: [['dash', '현황판'], ['rooms', '수업방 관리'], ['prompts', '프롬프트·예시'], ['teachers', '교사 관리']],
+  guardian: [['gfinals', '자녀의 서평'], ['gcode', '자녀 연결하기']],
+};
+const PARENT = { roster: 'rooms', editor: 'home', student: 'dash' }; // 메뉴에 없는 화면은 어느 메뉴에 속하나
+const ROLE_NAME = { admin: '관리자', teacher: '교사', student: '학생', guardian: '학부모' };
 
 function topbar() {
-  const me = S.me, cur = S.view === 'roster' ? 'rooms' : S.view;
-  const nav = me ? NAV[me.role].filter(([v]) => me.role !== 'student' || me.profile || v === 'profile') : [];
-  const label = !me ? '' : me.role === 'student' ? (me.profile ? studentLabel(me.profile) : '') : esc(me.role === 'admin' ? me.email : me.name);
+  const me = S.me, cur = S.view === 'feed' && me.role !== 'student' ? 'rooms' : PARENT[S.view] ?? S.view;
+  const nav = me ? NAV[me.role].filter(([v]) => (me.role === 'student' ? (me.profile || v === 'profile') && !(me.demo && v === 'profile') : v !== 'gfinals' || S.children?.length)) : [];
+  const label = !me ? '' : me.role === 'student' ? (me.profile ? studentLabel(me.profile) : '') : esc(me.role === 'teacher' ? me.name : me.email);
+  const demo = me?.demo ? '<button class="btn sm primary" data-act="endDemo">시범 마치기</button>' : me?.role === 'teacher' || me?.role === 'admin' ? '<button class="btn sm" data-act="openDemo">교사 시범</button>' : '';
   return `<header class="topbar"><div class="topbar-inner"><a class="brand" href="./"><span class="brand-mark">${LOGO}</span>책나래</a>
   <nav class="nav">${nav.map(([v, t]) => `<button data-act="nav" data-view="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</nav>
-  <div class="who">${me ? `<span class="role ${me.role}">${ROLE_NAME[me.role]}</span><span>${label}</span><button class="btn sm" data-act="logout">로그아웃</button>` : ''}</div></div></header>`;
-}
-function render() { $('#app').innerHTML = `${topbar()}<main>${VIEWS[S.view](S)}</main>`; }
-
-/** 화면을 바꾸고 자료를 새로 불러옴 */
-function go(view, { rosterId = null } = {}) {
-  S.view = view;
-  if (view === 'roster') { S.rosterId = rosterId; S.roster = null; }
-  render();
-  window.scrollTo(0, 0);
-  reload().catch(fail);
+  <div class="who">${me ? `<span class="role ${me.role}">${me.demo ? '시범' : ROLE_NAME[me.role]}</span><span>${label}</span>${demo}<button class="btn sm" data-act="logout">로그아웃</button>` : ''}</div></div></header>`;
 }
 
-const LOADERS = {
-  srooms: async (s) => ({ myRooms: await api.myRooms(s.me) }),
-  rooms: async (s) => { const [rooms, giftAllowed] = await Promise.all([api.listRooms(s.me), api.giftAllowed()]); return { rooms, giftAllowed }; },
-  roster: async (s) => { const [rooms, roster] = await Promise.all([api.listRooms(s.me), api.roster(s.rosterId)]); return { rooms, roster }; },
-  teachers: async () => { const [teachers, giftAllowed] = await Promise.all([api.listTeachers(), api.giftAllowed()]); return { teachers, giftAllowed }; },
-};
-let loadNo = 0;
-async function reload() {
-  const no = ++loadNo, s = S, load = LOADERS[s.view];
-  if (!load) return;
-  const data = await load(s);
-  if (no !== loadNo || s !== S) return; // 그사이 화면이나 사람이 바뀌었으면 늦게 온 응답은 버림
-  Object.assign(S, data);
-  render();
-}
+/* ───────── 화면별 준비와 자료 불러오기 ───────── */
+const loadRooms = async () => { S.myRooms = await api.myRooms(S.me); return S.myRooms; };
+setup({
+  views: VIEWS,
+  frame: (html) => `${topbar()}<main>${html}</main>${S.view === 'editor' ? editorFloat() : ''}`,
+  drawn: () => {
+    document.body.classList.toggle('with-drawer', S.view === 'editor' && S.drawer && S.tab !== 'final');
+    autosizeAll();
+  },
+  leave: async () => { if (S.view === 'editor') { await leaveEditor(); S.review = null; S.drawer = false; } },
+  /** 앞 화면의 자료가 잠깐 보이지 않게 먼저 비움 */
+  enter: {
+    editor: ({ id }) => { S.openId = id; S.review = null; },
+    roster: ({ rosterId }) => { S.rosterId = rosterId; S.roster = null; S.rsel = {}; },
+    dash: ({ filter }) => { if (filter) { S.dashFilter = filter; S.dash = null; } },
+    student: ({ id }) => { S.ovId = id; S.ov = null; S.ovTab = 'reviews'; },
+    feed: ({ roomId }) => { S.feedRoom = roomId || (S.me.role === 'student' ? S.feedRoom : ''); S.feedAssign = 'all'; S.feed = null; },
+    pubs: () => { S.pubs = null; },
+  },
+  loaders: {
+    home: async () => { bkSync(); const [, reviews] = await Promise.all([loadRooms(), api.myReviews()]); return { home: { reviews } }; },
+    srooms: async () => { const [, reviews] = await Promise.all([loadRooms(), api.myReviews()]); return { home: { reviews } }; },
+    editor: async () => {
+      if (S.review) return {};
+      try { const r = await api.getMyReview(S.me, S.openId); return () => startEditor(r); } catch (e) { return () => { go('home'); fail(e); }; }
+    },
+    feed: async () => {
+      if (S.me.role === 'student') { await loadRooms(); if (!S.myRooms.some((r) => r.id === S.feedRoom)) S.feedRoom = activeRooms().at(-1)?.id ?? ''; }
+      return { feed: S.feedRoom ? await api.roomFeed(S.me, S.feedRoom) : null };
+    },
+    pubs: async () => ({ pubs: await api.pubList(S.me) }),
+    dash: async () => { const [rooms, dash] = await Promise.all([api.listRooms(S.me), api.dashboard(S.dashFilter)]); return { rooms, dash }; },
+    student: async () => ({ ov: await api.studentOverview(S.ovId) }),
+    rooms: async () => { const [rooms, giftAllowed] = await Promise.all([api.listRooms(S.me), api.giftAllowed()]); return { rooms, giftAllowed }; },
+    roster: async () => { const [rooms, roster] = await Promise.all([api.listRooms(S.me), api.roster(S.rosterId)]); return { rooms, roster }; },
+    prompts: async () => { const [rooms, settings] = await Promise.all([api.listRooms(S.me), api.listSettings()]); return { rooms, settings }; },
+    teachers: async () => { const [teachers, giftAllowed] = await Promise.all([api.listTeachers(), api.giftAllowed()]); return { teachers, giftAllowed }; },
+    gfinals: loadFinals,
+    gcode: async () => ({ children: await api.myChildren() }),
+  },
+});
 
 /* ───────── 시작 ───────── */
 let userId; // undefined: 아직 모름, null: 로그인 안 함
-async function start(user) {
-  S = fresh();
-  const s = S;
+let user = null;
+async function start(u) {
+  resetState();
+  const mine = S.session;
   closeModal();
-  if (!user) return go('guest');
+  if (!u) { go('guest'); return; }
   $('#app').innerHTML = '<div class="boot"><div class="spinner"></div><p>책나래를 여는 중…</p></div>';
   try {
-    const me = await api.loadMe(user.email);
-    if (s !== S) return;
-    S.me = me;
-    if (!me) { S.outsider = user.email || '지금'; return go('guest'); }
-    go(me.role !== 'student' ? 'rooms' : me.profile ? 'srooms' : 'profile');
+    const me = await api.loadMe(u.email);
+    if (mine !== S.session) return;
+    // 학교 사람이 아니면 학부모 화면. 볼 수 있는 자료는 DB 가 연결된 자녀의 완성본으로만 제한함
+    if (!me) { S.me = { role: 'guardian', email: u.email }; go('gfinals'); return; }
+    // 교사 시범: 교사가 이 탭에서만 학생 화면을 씀
+    S.me = me.role !== 'student' && me.profile && session.get('demo') === me.id ? { ...me, role: 'student', demo: true } : me;
+    go(S.me.role !== 'student' ? 'dash' : S.me.profile ? 'home' : 'profile');
   } catch (e) {
-    if (s === S) $('#app').innerHTML = `<div class="boot"><p>앱을 열지 못했어요.</p><p class="small center-msg">${esc(errMsg(e))}</p><div class="btn-row"><button class="btn" data-act="restart">다시 시도</button><button class="btn ghost" data-act="logout">로그아웃</button></div></div>`;
+    if (mine === S.session) $('#app').innerHTML = `<div class="boot"><p>앱을 열지 못했어요.</p><p class="small center-msg">${esc(errMsg(e))}</p><div class="btn-row"><button class="btn" data-act="restart">다시 시도</button><button class="btn ghost" data-act="logout">로그아웃</button></div></div>`;
   }
 }
 // 창을 오갈 때도 불리므로 사람이 바뀌었을 때만 다시 시작. (이 안에서 바로 supabase 를 부르면 멈출 수 있어 setTimeout 으로 미룸)
-let user = null;
 if (/[?#&]error_description=/.test(location.href)) setTimeout(() => toast('로그인하지 못했어요. 다시 시도해 주세요.', true), 0);
 onUserChange((u) => {
   user = u;
@@ -84,13 +124,25 @@ onUserChange((u) => {
 });
 
 /* ───────── 단추 ───────── */
+/** 바깥을 누르거나 Esc 로 닫기. 쓰던 글이 있으면 닫지 않음 */
+function dismissModal() {
+  if (S.cmModal) { cmClose(); return; }
+  if ([...document.querySelectorAll('#modal-root textarea')].some((t) => t.value !== t.defaultValue)) { toast('쓰던 글이 있어요. 저장하거나 ‘닫기’를 눌러 주세요.', true); return; }
+  closeModal();
+}
 const roomOf = (el) => S.rooms.find((r) => r.id === el.dataset.id);
 const ACT = {
+  ...editor, ...questions, ...literature, ...advice, ...docs, ...journal, ...dashboard, ...feed, ...peers, ...prompts, ...guardian,
+
   nav: (el) => go(el.dataset.view),
   restart: () => start(user),
   login: async () => { const { error } = await loginWithGoogle(); if (error) throw error; },
-  logout: async () => { const { error } = await logout(); if (error) throw error; },
-  overlayClose: (el, ev) => { if (ev.target === el) closeModal(); },
+  logout: async () => {
+    await leaveEditor();
+    const { error } = await logout();
+    if (error) throw error;
+  },
+  overlayClose: (el, ev) => { if (ev.target === el) dismissModal(); },
   closeModal: () => closeModal(),
 
   joinYes: async (el) => {
@@ -99,6 +151,30 @@ const ACT = {
     S.justJoined = id;
     await reload();
     toast('수업방에 들어갔어요!');
+  },
+
+  leaveRoom: (el) => leaveRoomModal(el.dataset.id),
+  leaveYes: async (el) => {
+    const to = $('#leaveTo')?.value ?? '', toName = S.myRooms.find((r) => r.id === to)?.name;
+    const moved = await api.leaveRoom(el.dataset.id, to);
+    closeModal();
+    S.feedRoom = '';
+    await reload();
+    toast(moved && toName ? `수업방에서 나왔어요. 서평 ${moved}편을 ‘${toName}’(으)로 옮겼어요.` : '수업방에서 나왔어요.');
+  },
+
+  openDemo: async () => { S.rooms ??= await api.listRooms(S.me); demoModal(); },
+  startDemo: async () => {
+    const real = $('input[name=demoWhere]:checked').value === 'real';
+    await api.startDemo(real ? $('#demoRoom').value : '');
+    session.set('demo', S.me.id);
+    await start(user);
+  },
+  endDemo: async () => {
+    if (!(await confirmBox('교사 시범을 마치고 원래 화면으로 돌아갈까요?<br><span class="small muted">시범으로 쓴 기록은 그대로 남아 다음 시범 때 이어서 쓸 수 있어요.</span>', '돌아가기'))) return;
+    await leaveEditor();
+    session.remove('demo');
+    await start(user);
   },
 
   copyCode: async (el) => { const c = el.dataset.code; toast((await copyText(c)) ? '입장 코드를 복사했어요.' : '코드: ' + c); },
@@ -122,8 +198,19 @@ const ACT = {
     const roomId = S.rosterId, name = S.roster.find((s) => s.person_id === el.dataset.id).name;
     if (!(await confirmBox(`<b>${esc(name)}</b> 학생을 수업방 명단에서 뺄까요?`, '빼기', true))) return;
     await api.removeMember(roomId, el.dataset.id);
+    delete S.rsel[el.dataset.id];
     await reload();
     toast('명단에서 뺐어요.');
+  },
+  bulkMove: async () => {
+    const ids = Object.keys(S.rsel), to = S.rooms.find((r) => r.id === $('#bulkTo').value), withWork = $('#bulkWork').checked;
+    if (!to) { toast('옮길 수업방을 골라 주세요.', true); return; }
+    const names = S.roster.filter((s) => S.rsel[s.person_id]).map((s) => esc(s.name)).join(', ');
+    if (!(await confirmBox(`고른 학생 <b>${ids.length}명</b>을 ‘<b>${esc(roomTitle(to))}</b>’ 수업방으로 옮길까요?<br><span class="small muted">${names}</span><br><span class="small muted">${withWork ? '이 방에서 쓴 서평과 일지도 함께 옮겨요. (일지 회차 연결만 풀려요)' : '서평과 일지는 이 방에 그대로 남아요.'}</span>`, `${ids.length}명 옮기기`))) return;
+    const res = await api.moveStudents(S.rosterId, to.id, ids, withWork);
+    S.rsel = {};
+    await reload();
+    toast(`${res.moved}명을 ‘${to.name}’(으)로 옮겼어요.${res.works ? ` 서평 ${res.works}편도 함께 옮겼어요.` : ''}`);
   },
   toggleTeacher: async (el) => {
     const t = S.teachers.find((x) => x.person_id === el.dataset.id);
@@ -139,34 +226,103 @@ document.addEventListener('click', async (ev) => {
   if (isButton) el.disabled = true; // 두 번 눌림 막기
   try { await ACT[el.dataset.act](el, ev); } catch (e) { fail(e); } finally { if (isButton) el.disabled = false; }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && $('#modal-root').firstChild) closeModal(); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && $('#modal-root').firstChild) dismissModal(); });
 
 /* ───────── 입력 ───────── */
 document.addEventListener('input', (ev) => {
-  const t = ev.target;
+  const t = ev.target, d = t.dataset;
   if (t.matches('[data-digits]') && /\D/.test(t.value)) t.value = t.value.replace(/\D/g, '');
+  if (t.matches('textarea[data-auto]')) autosize(t);
+  if (S.review) editInput(t, d);
+  if (t.id === 'dashSearch') {
+    S.search = t.value.trim();
+    clearTimeout(S.searchTimer);
+    S.searchTimer = setTimeout(() => { if (S.view !== 'dash') return; render(); const s = $('#dashSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 250);
+  }
 });
-document.addEventListener('change', async (ev) => {
-  const t = ev.target;
-  if (t.id === 'roomYear') { S.roomFilter.year = t.value; render(); }
-  if (t.id === 'roomMine') { S.roomFilter.mine = t.checked; render(); }
-  if (t.id === 'roomArch') { S.roomFilter.archived = t.checked; render(); }
-  if (t.id !== 'giftAllowed' && !t.classList.contains('room-gift')) return;
-  const on = t.checked;
-  t.disabled = true;
-  try {
-    if (t.id === 'giftAllowed') { await api.setGiftAllowed(on); S.giftAllowed = on; }
-    else { await api.setRoomGift(t.dataset.id, on); roomOf(t).gift_enabled = on; }
-    toast('설정을 저장했어요.');
-  } catch (e) { t.checked = !on; fail(e); } finally { t.disabled = false; }
+/** 편집기에서 쓰는 칸: 서평(field), 문학 활동(x), 내가 만든 질문(mq), 일지(j·jq) */
+function editInput(t, d) {
+  if (d.field) { setRv(d.field, t.value); markRaw(d.field, t.value); }
+  if (d.x) {
+    setX(d.x, t.value);
+    const [, i, key] = /^charmap\.chars\.(\d+)\.(want|heart|fear|act)$/.exec(d.x) ?? [], w = key && $(`#rw-${key}`);
+    if (w) setHtml(w, copiedFromCard(cmMap().chars[i], key) ? '카드 문장을 그대로 옮긴 부분이 있어요. 소설 속 장면을 떠올리며 <b>내 말로</b> 바꾸어 써 보세요.' : '');
+  }
+  if (d.mq) {
+    const [id, key] = d.mq.split('|'), q = myqById(id), card = t.closest('.myq-card');
+    if (!q) return;
+    q[key] = t.value;
+    myqSave();
+    if (key === 'answer') { $(`#mqc-${id}`).textContent = `${trimS(t.value).length}자`; card.classList.toggle('done', myqAnswered(q)); }
+    if (key === 'draft') card.querySelectorAll('[data-act="myqCopy"], [data-act="myqDirect"]').forEach((b) => { b.disabled = trimS(t.value).length < 5; });
+  }
+  const j = (d.j || d.jq) && journalCurrent();
+  if (!j) return;
+  if (d.j) j[d.j] = t.value; else j.qAnswer = { ...j.qAnswer, [d.jq]: t.value };
+  jMark(j.entryId);
+  if (d.j === 'summary') {
+    const c = $('#jSumCount'), n = trimS(t.value).length;
+    c.textContent = `${n}자${n > 220 ? ' · 조금 더 줄여 볼까요?' : ''}`;
+    c.classList.toggle('u-co-warn', n > 220);
+  }
+}
+document.addEventListener('focusout', (ev) => {
+  const d = ev.target.dataset ?? {};
+  if (d.field || d.x || d.mq) flush();
+  if (d.j || d.jq) jFlush();
 });
 
+/** 고르는 칸: id 또는 class → 할 일 */
+const CHANGE = {
+  roomYear: (t) => { S.roomFilter.year = t.value; render(); },
+  roomMine: (t) => { S.roomFilter.mine = t.checked; render(); },
+  roomArch: (t) => { S.roomFilter.archived = t.checked; render(); },
+  giftAllowed: (t) => saveSwitch(t, async (on) => { await api.setGiftAllowed(on); S.giftAllowed = on; }),
+  'room-gift': (t) => saveSwitch(t, async (on) => { await api.setRoomGift(t.dataset.id, on); roomOf(t).gift_enabled = on; }),
+  'rs-ck': (t) => { if (t.checked) S.rsel[t.dataset.id] = true; else delete S.rsel[t.dataset.id]; bulkSync(); },
+  rsAll: (t) => { S.rsel = {}; document.querySelectorAll('.rs-ck').forEach((c) => { c.checked = t.checked; if (t.checked) S.rsel[c.dataset.id] = true; }); bulkSync(); },
+  dashFilter: (t) => { S.dashFilter = t.value; S.dash = null; render(); return reload(); },
+  dashSort: (t) => { S.dashSort = t.value; render(); },
+  dashWait: (t) => { S.dashWait = t.checked; render(); },
+  feedRoom: (t) => { S.feedRoom = t.value; S.feedAssign = 'all'; S.feed = null; render(); return reload(); },
+  feedAssign: (t) => { S.feedAssign = t.value; render(); },
+  amKind: (t) => { $('#amText').value = jq(t.value).text; },
+  'adv-k': (t) => {
+    advSel()[t.value] = t.checked;
+    const none = !ADV_STAGES.some(([k]) => S.advSel[k] && advHas(k));
+    document.querySelectorAll('.adv-copy').forEach((b) => { b.disabled = none; });
+  },
+};
+async function saveSwitch(t, save) {
+  const on = t.checked;
+  t.disabled = true;
+  try { await save(on); toast('설정을 저장했어요.'); } catch (e) { t.checked = !on; throw e; } finally { t.disabled = false; }
+}
+document.addEventListener('change', async (ev) => {
+  const t = ev.target, fn = CHANGE[t.id] ?? CHANGE[[...t.classList].find((c) => CHANGE[c])];
+  try { await fn?.(t); } catch (e) { fail(e); }
+  if (!S.review) return;
+  if (t.dataset.reopen && S.cmCur) openCmProfile(S.cmCur);
+  const j = t.dataset.jassign && journalCurrent();
+  if (j) {
+    const a = assignById(S.review.assigns, t.value);
+    Object.assign(j, { assignId: t.value, qKind: a?.qKind ?? '', qText: a?.qText ?? '' });
+    jMark(j.entryId);
+    render();
+  }
+});
+// 저장되지 않은 글이 있으면 창을 닫기 전에 한 번 더 묻고, 그사이 이 기기에 보관해 둠
+window.addEventListener('beforeunload', (ev) => { if (S.review && hasUnsaved()) { flush(); jFlush(); ev.preventDefault(); } });
+// 휴대폰은 창을 닫을 때 위 알림이 없을 수 있어, 화면이 가려질 때 저장
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.review) { flush(); jFlush(); } });
+
 const FORMS = {
+  ...guardianForms,
   profileForm: async (data) => {
     const first = !S.me.profile;
     S.me.profile = await api.saveProfile(S.me, data);
     toast(first ? '반가워요! 이제 수업방에 들어가 볼까요?' : '내 정보를 저장했어요.');
-    go('srooms');
+    go(first ? 'srooms' : 'home');
   },
   joinForm: async ({ code }) => joinConfirmModal(await api.previewRoom(code), code),
   roomForm: async (data) => { await api.createRoom(data); await reload(); toast('수업방을 만들었어요. 입장 코드를 학생에게 알려 주세요.'); },
