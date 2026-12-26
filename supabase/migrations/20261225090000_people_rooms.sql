@@ -166,11 +166,11 @@ create policy "관리자가 스위치 바꾸기" on booknare.app_settings for up
   using ((select booknare.is_app_admin())) with check ((select booknare.is_app_admin()));
 grant update (gift_allowed) on booknare.app_settings to authenticated;
 
-create function booknare.touch_updated_at() returns trigger
+create function booknare.set_updated_at() returns trigger
 language plpgsql set search_path = '' as $$
 begin new.updated_at := now(); return new; end $$;
-create trigger touch before update on booknare.profiles for each row execute function booknare.touch_updated_at();
-create trigger touch before update on booknare.app_settings for each row execute function booknare.touch_updated_at();
+create trigger touch before update on booknare.profiles for each row execute function booknare.set_updated_at();
+create trigger touch before update on booknare.app_settings for each row execute function booknare.set_updated_at();
 
 -- ───────────── 동작 (RLS 로 표현하기 어려운 것만. 안에서 권한을 직접 확인) ─────────────
 -- 로그인 직후 한 번 부름: 처음 온 학교 사람을 등록. 학교 사람이 아니면 false
@@ -270,7 +270,7 @@ revoke execute on function
   booknare.ensure_me(), booknare.create_room(text, int), booknare.renew_room_code(uuid),
   booknare.preview_room(text), booknare.join_room(text),
   booknare.invite_teacher(text, text), booknare.set_teacher_active(uuid, boolean),
-  booknare.make_code(), booknare.touch_updated_at()
+  booknare.make_code(), booknare.set_updated_at()
 from public, anon, authenticated;
 grant execute on function
   booknare.is_school(), booknare.my_id(), booknare.is_teacher(), booknare.is_app_admin(),
