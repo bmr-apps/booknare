@@ -20,16 +20,19 @@ export async function go(view, opts = {}) {
   app.enter[view]?.(opts);
   render();
   window.scrollTo(0, 0);
-  reload().catch(fail);
+  reload(true).catch(fail);
 }
 
 let loadNo = 0;
-export async function reload() {
+/** first: 화면을 막 열었을 때. 불러오는 사이에 입력 칸에 쓴 글을 지우지 않음 */
+export async function reload(first = false) {
   const no = ++loadNo, session = S.session, load = app.loaders[S.view];
   if (!load) return;
   const data = await load();
   if (no !== loadNo || session !== S.session) return; // 그사이 화면이나 사람이 바뀌었으면 늦게 온 응답은 버림
   if (typeof data === 'function') { data(); return; } // 스스로 그리는 화면(편집기)이나 다른 화면으로 보내는 경우
   Object.assign(S, data);
+  const typed = first ? [...document.querySelectorAll('#app form input[id]')].filter((x) => x.value !== x.defaultValue).map((x) => [x.id, x.value, x === document.activeElement]) : [];
   render();
+  typed.forEach(([id, value, focus]) => { const x = document.getElementById(id); if (x) { x.value = value; if (focus) x.focus(); } });
 }

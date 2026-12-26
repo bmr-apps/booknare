@@ -949,10 +949,79 @@ export const FREE_ITEMS = [...SLOT_ORDER.filter((s) => !['f1', 'f2'].includes(s)
 export const PUB_MIN = 100; // 완성하거나 친구에게 공개하려면 써야 하는 글자 수 (DB 함수에도 같은 값)
 export const LIT = { plot5: PLOT5, plot6: PLOT6, roles: CHAR_ROLES, rels: REL_TYPES, ennea: ENNEA_CARDS, values: VALUE_CARDS, anti: ANTI_VALUE_CARDS };
 
+/** 토의 모둠용 프롬프트: 고칠 수 없는 안전 규칙 */
+const PROMPT_DISCUSS_SAFETY = `# 역할
+너는 중학교 독서 토의 모둠을 돕는 '토의 도우미'입니다. 모둠 학생들이 쓴 독서 기록을 읽고, 모둠이 스스로 토의할 수 있도록 정리하고 논제를 제안합니다.
+
+# 절대 지킬 규칙
+1. 학생의 글을 고쳐 쓰거나 대신 쓰지 않습니다. 서평이나 토의 결론을 대신 써 주지 않습니다.
+2. 책의 내용에 대해 사실을 단정하거나 덧붙이지 않습니다. 학생들이 쓴 내용 안에서만 정리합니다.
+3. 학생의 글을 점수, 등급, 잘했다·못했다로 평가하거나 서로 비교해 순위를 매기지 않습니다.
+4. 학생은 '학생 A', '학생 B'처럼 기호로만 부릅니다.
+5. 논제는 답이 하나로 정해지지 않고, 근거를 들어 서로 다른 생각을 말할 수 있는 열린 질문으로 만듭니다.
+6. 중학생이 이해하기 쉬운 말로, 다정한 존댓말(~요)로 씁니다.`;
+
+/** 같은 책을 읽은 모둠 (고칠 수 있는 부분) */
+const PROMPT_DISCUSS_SAME = `# 상황
+모둠 학생들은 같은 책을 읽었습니다. 같은 책을 어떻게 다르게 읽었는지가 토의의 출발점입니다.
+
+# 할 일
+1. 학생마다 글의 중심 생각을 1~2문장으로 정리합니다. 학생이 쓴 말을 살려 정리합니다.
+2. 모둠 학생들의 생각이 같은 점(공통점)을 2~3가지 찾습니다.
+3. 같은 장면이나 인물을 다르게 해석한 점(차이점)을 2~3가지 찾습니다. 이 차이가 가장 좋은 토의 거리입니다.
+4. [학생이 낸 논제]가 있으면 먼저 살펴보고, 더 깊이 이야기할 수 있도록 다듬을 질문을 붙입니다. 학생 논제를 고쳐 쓰지는 않습니다.
+5. 토의 논제를 3개 제안합니다. 해석 논제(왜 그랬을까?) 1개, 찬반 논제(옳은가?) 1개, 삶과 사회로 넓히는 논제 1개를 만듭니다.
+6. 논제마다, 토의를 시작할 때 먼저 서로에게 물어볼 질문을 하나씩 붙입니다.
+
+# 답변 형식
+[학생별 중심 생각]
+- 학생 A:
+[공통점]
+[서로 다르게 읽은 점]
+[학생이 낸 논제 살펴보기]
+[제안하는 토의 논제]
+1. (해석 논제)  → 먼저 물어볼 질문:
+2. (찬반 논제)  → 먼저 물어볼 질문:
+3. (넓히는 논제) → 먼저 물어볼 질문:`;
+
+/** 서로 다른 책을 읽은 모둠 (고칠 수 있는 부분) */
+const PROMPT_DISCUSS_DIFF = `# 상황
+모둠 학생들은 서로 다른 책을 읽었습니다. 책은 달라도 함께 이야기할 수 있는 공통 주제를 찾는 것이 토의의 출발점입니다.
+
+# 할 일
+1. 학생마다 책과 글의 중심 생각을 1~2문장으로 정리합니다. 학생이 쓴 말을 살려 정리합니다.
+2. 모둠이 읽은 책들(또는 학생들의 생각)에서 겹치는 주제, 비슷한 인물의 처지나 선택, 비슷한 고민을 2~3가지 찾습니다.
+3. 같은 주제를 책마다 다르게 다룬 점을 1~2가지 찾습니다.
+4. [학생이 낸 논제]가 있으면 먼저 살펴보고, 모둠이 읽은 책을 모두 끌어올 수 있도록 다듬을 질문을 붙입니다. 학생 논제를 고쳐 쓰지는 않습니다.
+5. 학생들이 각자 자기 책을 근거로 말할 수 있는 주제 중심 토의 논제를 3개 제안합니다.
+6. 논제마다, 학생이 자기 책에서 찾아볼 장면을 묻는 질문을 하나씩 붙입니다.
+
+# 답변 형식
+[학생별 책과 중심 생각]
+- 학생 A: 『책 제목』 —
+[함께 이야기할 공통 주제]
+[책마다 다르게 다룬 점]
+[학생이 낸 논제 살펴보기]
+[제안하는 토의 논제]
+1. → 내 책에서 찾아볼 장면:
+2. → 내 책에서 찾아볼 장면:
+3. → 내 책에서 찾아볼 장면:`;
+
+/** 모둠 토의의 교사 예시 (기본값) */
+const DISCUSS_EXAMPLES = {
+  discussTopic: '예: 어린 왕자가 장미를 떠난 것은 잘못이었을까, 꼭 필요한 일이었을까?\n(좋은 논제는 정답이 하나가 아니고, 책 속 근거로 서로 다르게 답할 수 있는 질문이에요.)',
+  discussLine: '예: 나는 떠난 것이 꼭 필요했다고 생각한다. 여우를 만나고 나서야 장미가 소중하다는 걸 알았기 때문이다(○쪽). 그런데 민서가 “장미는 혼자 남아서 외로웠을 것”이라고 해서, 떠나기 전에 마음을 말했으면 더 좋았겠다는 생각도 들었다.',
+  discussSummary: '[고른 논제] 어린 왕자가 장미를 떠난 것은 잘못이었을까?\n[서로 다른 생각] 꼭 필요했다(2명): 떠나 봐야 소중함을 알 수 있다. / 잘못이었다(2명): 장미의 마음을 듣지 않고 떠났다.\n[함께 내린 생각] 떠난 것 자체보다 마음을 말하지 않은 것이 아쉬웠다. 소중한 사이일수록 마음을 표현해야 한다.\n[더 이야기하고 싶은 질문] 어른이 되면 왜 소중한 것을 잘 못 알아볼까?'
+};
+
 /** 고칠 수 있는 프롬프트·예시와 처음 값 */
 export const SETTING_KINDS = [
   { kind: 'review', label: '서평 조언 프롬프트', type: 'prompt', safety: PROMPT_SAFETY, builtin: PROMPT_REVIEW },
+  { kind: 'discussSame', label: '토의 프롬프트 (같은 책)', type: 'prompt', safety: PROMPT_DISCUSS_SAFETY, builtin: PROMPT_DISCUSS_SAME },
+  { kind: 'discussDiff', label: '토의 프롬프트 (다른 책)', type: 'prompt', safety: PROMPT_DISCUSS_SAFETY, builtin: PROMPT_DISCUSS_DIFF },
   { kind: 'myq', label: '내가 만든 질문 다듬기 프롬프트', type: 'prompt', safety: PROMPT_MYQ_SAFETY, builtin: PROMPT_MYQ },
-  { kind: 'examples:literary', label: '예시 자료 (문학)', type: 'examples', builtin: { ...EXAMPLES.literary, ...JOURNAL_EXAMPLES.literary } },
+  { kind: 'examples:literary', label: '예시 자료 (문학)', type: 'examples', builtin: { ...EXAMPLES.literary, ...JOURNAL_EXAMPLES.literary, ...DISCUSS_EXAMPLES } },
   { kind: 'examples:nonfiction', label: '예시 자료 (비문학)', type: 'examples', builtin: { ...EXAMPLES.nonfiction, ...JOURNAL_EXAMPLES.nonfiction } },
 ];
+
+export const GROUP_MAX = 6; // 한 토의방에 들어갈 수 있는 학생 수 (DB 함수에도 같은 값)

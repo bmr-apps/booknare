@@ -5,13 +5,15 @@ import { genreChip, roomTitle, stageShort } from '../labels.js';
 import { go, reload, render } from '../nav.js';
 import { EDIT_STAGES, freeDoneCount, isLit, jHasContent, parseX, percent, reached, requiredSet, rv, slotDone, stageDone, trimS, visibleSlots } from '../progress.js';
 import { S } from '../state.js';
-import { $, ICON, autosizeAll, closeModal, confirmBox, esc, fail, loadingBox, openModal, setHtml, shortTime, toast } from '../ui.js';
+import { $, ICON, autosizeAll, closeModal, confirmBox, esc, fail, keepHtml, loadingBox, openModal, setHtml, shortTime, toast } from '../ui.js';
 import { pubBar, pubFbItem } from '../views/peers.js';
 import { advPanel, advTabOk } from './advice.js';
 import { bkRestore, flush, flushAll, saveStateHtml, setSave } from './autosave.js';
 import { jFlush, journalPriorHtml, journalTab } from './journal.js';
 import { charmapCard, litView, plotChoices } from './literature.js';
 import { emotionBarHtml, exampleBox, exampleBtn, extraStagePanel, foldBtn, freeCountHtml, journalRefHtml, myqLines, refBoxHtml } from './questions.js';
+import { giftsBlock } from './gifts.js';
+import { peersHtml, tailsHtml, tailsSection } from './tails.js';
 import { activeRooms, roomBanner } from '../views/student.js';
 
 export function homeView() {
@@ -33,7 +35,7 @@ export function homeView() {
       '<div class="meta"><span>' + esc(stageText) + ' · ' + r.progress + '%</span><span>' + shortTime(r.updatedAt) + '</span></div>' +
       '<button class="btn ghost sm more" data-act="deleteReview" data-id="' + esc(r.id) + '" title="삭제">삭제</button></div>';
   }).join('');
-  return head + roomHint + '<div class="review-grid"><button class="review-card new-card" data-act="newReview"><span class="u-fs-28">+</span>새 서평 쓰기</button>' + cards + '</div>';
+  return head + roomHint + giftsBlock(h.gifts) + '<div class="review-grid"><button class="review-card new-card" data-act="newReview"><span class="u-fs-28">+</span>새 서평 쓰기</button>' + cards + '</div>';
 }
 
 export function newReviewModal() {
@@ -66,7 +68,7 @@ export function startEditor(review) {
   parseX(review); S.plotTab = null; S.cmModal = false;
   S.review = review; S.dirty = {}; S.jDirty = {}; S.jEdit = null; S.saveFails = 0; S.saveState = 'saved'; S.tab = firstTab(review); S.drawer = false; S.guide = null; S.exGenre = review.genre;
   S.adviceEdit = { drawer: false, over: false };
-  S.exOpen = {}; S.cmView = 'all';
+  S.exOpen = {}; S.peerOpen = {}; S.tailEdit = null; S.cmView = 'all';
   S.stage = Math.max(1, Math.min(reached(), EDIT_STAGES.length - 1));
   S.advSel = null;
   render(); window.scrollTo(0, 0);
@@ -79,6 +81,7 @@ export function startEditor(review) {
   }
 }
 
+const fbCount = r => r.pubFb.length + r.guardianFb.length + r.tails.length;
 export function editorView() {
   const r = S.review;
   if (!r) return loadingBox('서평을 여는 중…');
@@ -87,13 +90,13 @@ export function editorView() {
   const pct = percent();
   return '<div class="ed-head"><button class="btn ghost" data-act="nav" data-view="home">← 내 서평</button>' +
     '<div class="ed-title">' + genreChip(r.genre) + (r.roomName ? '<span class="chip" title="이 서평이 속한 수업방">' + esc(r.roomName) + '</span>' : '') + '<span id="doneChip">' + doneChip() + '</span>' + '<h2 id="edTitle">' + esc(r.book.title || '제목 없는 서평') + '</h2></div>' +
-    '<div class="ed-meta">' + '<div class="pbar"><i id="edBar" data-css="width:' + pct + '%"></i></div><span id="edPct">' + pct + '%</span>' + saveStateHtml() + '</div></div>' +
+    '<div class="ed-meta">' + '<div class="pbar"><i id="edBar" data-css="width:' + pct + '%"></i></div><span id="edPct">' + pct + '%</span>' + saveStateHtml() + (r.giftOn ? '<button class="btn sm" data-act="giftOpen">짝에게 보내기</button>' : '') + '</div></div>' +
     '<div class="tabs">' +
     '<button data-act="edTab" data-tab="book" class="' + (S.tab === 'book' ? 'on' : '') + '">책 정보' + (trimS(r.book.title) ? ' <span class="chip ok-s">✓</span>' : '') + '</button>' +
     '<button data-act="edTab" data-tab="journal" class="' + (S.tab === 'journal' ? 'on' : '') + '">독서 일지' + ((r.journals || []).length ? ' <span class="chip">' + r.journals.filter(jHasContent).length + '</span>' : '') + '</button>' +
     '<button data-act="edTab" data-tab="write" class="' + (S.tab === 'write' ? 'on' : '') + '">쓰기</button>' +
     '<button data-act="edTab" data-tab="final" class="' + (S.tab === 'final' ? 'on' : '') + '">서평 완성하기</button>' +
-    '<button data-act="edTab" data-tab="feedback" class="' + (S.tab === 'feedback' ? 'on' : '') + '">피드백' + (r.pubFb.length + r.guardianFb.length ? ' <span class="chip">' + (r.pubFb.length + r.guardianFb.length) + '</span>' : '') + (hasFb && !fb.seen ? ' <span class="dot"></span>' : '') + '</button>' +
+    '<button data-act="edTab" data-tab="feedback" class="' + (S.tab === 'feedback' ? 'on' : '') + '">피드백' + (fbCount(r) ? ' <span class="chip">' + fbCount(r) + '</span>' : '') + (hasFb && !fb.seen ? ' <span class="dot"></span>' : '') + '</button>' +
     '<button data-act="nav" data-view="pubs">친구들 서평 보기</button></div>' +
     '<div id="edBody">' + (S.tab === 'book' ? bookTab() : S.tab === 'journal' ? journalTab() : S.tab === 'write' ? writeTab() : S.tab === 'final' ? finalTab() : feedbackTab()) + '</div>';
 }
@@ -163,7 +166,7 @@ export function qCard(slot, required, opts) {
     '<textarea data-field="' + slot + '" data-auto rows="4" placeholder="여기에 써요">' + esc(v) + '</textarea>' +
     '<div class="qtools"><span class="btn-row">' + (q.frame ? '<button class="btn ghost sm" data-act="frame" data-slot="' + slot + '">문장 틀 넣기</button>' : '') + exampleBtn(slot) +
 '</span><span data-count="' + slot + '">' + String(v).trim().length + '자</span></div>' +
-    exampleBox(slot) + '</div>';
+    exampleBox(slot) + tailsHtml(slot) + peersHtml(slot) + '</div>';
 }
 
 export function stageFoot() {
@@ -268,7 +271,7 @@ export function feedbackTab() {
       stages.map(st => '<div class="fb-block" data-css="--c:' + st.color + '"><h4>' + esc(st.name) + '</h4><p>' + esc(fb.stages[st.id]) + '</p></div>').join('');
   }
   t += '</div><div class="fb-sec"><h3>친구 피드백' + (r.pubFb.length ? ' <span class="chip">' + r.pubFb.length + '</span>' : '') + '</h3>' + pubBar() +
-    (r.pubFb.length ? r.pubFb.map(pubFbItem).join('') : '<p class="muted small">' + (r.shared ? '아직 친구 피드백이 없어요.' : '서평을 친구에게 공개하면 친구들이 읽고 피드백을 남길 수 있어요.') + '</p>') + '</div>' + guardianSection(r);
+    (r.pubFb.length ? r.pubFb.map(pubFbItem).join('') : '<p class="muted small">' + (r.shared ? '아직 친구 피드백이 없어요.' : '서평을 친구에게 공개하면 친구들이 읽고 피드백을 남길 수 있어요.') + '</p>') + '</div>' + tailsSection(r) + guardianSection(r);
   return t;
 }
 
@@ -358,7 +361,7 @@ function guardianSection(r) {
 /** 단계 칸을 다시 그림 */
 export function redrawStage() {
   if (!$('#stagePanel')) return;
-  setHtml($('#stagePanel'), stagePanel());
+  keepHtml($('#stagePanel'), stagePanel());
   updateChrome();
   autosizeAll();
 }

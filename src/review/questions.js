@@ -1,5 +1,6 @@
 // 골라 쓰기, 내가 만든 질문, 교사 예시, 감정·마음 카드, 일지에서 보기
 import { EMOTION_CARDS, FREE_ITEMS, FREE_MIN, MYQ_CHECKS, QUESTIONS, QUESTION_TAGS, STAGES } from '../content.js';
+import { impBadge } from '../labels.js';
 import { EDIT_STAGES, EXTRA_STAGE, freeDoneCount, freeItemDone, isLit, myqAnswered, rv, trimS } from '../progress.js';
 import { S } from '../state.js';
 import { $, ICON, closeModal, confirmBox, copyLong, esc, openModal, redrawModal, setHtml, shortTime, toast } from '../ui.js';
@@ -202,7 +203,7 @@ export function exampleBtnRow(key) { const b = exampleBtn(key); return b ? '<div
 export function myqTeacherBlock(r) {
   const list = (((r.xo || {}).myqs) || []).filter(q => trimS(q.draft) || trimS(q.final));
   if (!list.length) return '';
-  return '<div class="tr-stage u-c-b45309"><h4>내가 만든 질문 (' + list.length + ')' + '</h4>' + list.map(q => {
+  return '<div class="tr-stage u-c-b45309"><h4>내가 만든 질문 (' + list.length + ')' + impBadge(r, 'myqs') + '</h4>' + list.map(q => {
     const changed = trimS(q.final) && trimS(q.draft) && trimS(q.final) !== trimS(q.draft);
     return '<div class="tr-q"><div class="qt">' + (trimS(q.final) ? esc(q.final) : '(아직 확정 전) ' + esc(q.draft)) + (q.tag ? ' <span class="chip tag">' + esc(q.tag) + '</span>' : '') + '</div>' +
       (changed ? '<div class="muted small">처음 질문: ' + esc(q.draft) + '</div>' : '') +

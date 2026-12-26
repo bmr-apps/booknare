@@ -6,14 +6,16 @@ import { reload, render } from '../nav.js';
 import { S } from '../state.js';
 import { $, confirmBox, esc, fail, loadingBox, shortTime, toast } from '../ui.js';
 
+/** 모둠 토의 예시는 갈래와 상관없이 문학 자료에 한 벌만 둠 */
+const DISCUSS_EX = ['discussTopic', 'discussLine', 'discussSummary'];
 export function exKeys(genre) {
   const keys = ['book'].concat(SLOT_ORDER);
-  return (genre === 'literary' ? keys.concat(['plot5', 'plot6', 'charmap', 'conflictMap']) : keys).concat(['jSummary', 'journal']);
+  return (genre === 'literary' ? keys.concat(['plot5', 'plot6', 'charmap', 'conflictMap']) : keys).concat(['jSummary', 'journal'], genre === 'literary' ? DISCUSS_EX : []);
 }
 export function exKeyLabel(genre, k) {
   if (k === 'book') return '예시 책 이름';
   const extra = { plot5: '[선택] 5단 구성', plot6: '[선택] 6줄 이야기', charmap: '[선택] 인물 관계도', conflictMap: '[선택] 갈등 정리',
-    jSummary: '독서 일지 · 오늘 읽은 내용 예시', journal: '독서 일지 예시' };
+    jSummary: '독서 일지 · 오늘 읽은 내용 예시', journal: '독서 일지 예시', discussTopic: '모둠 토의 · 내가 낼 논제 예시', discussLine: '모둠 토의 · 토의 기록 예시', discussSummary: '모둠 토의 · 모둠 정리 예시' };
   if (extra[k]) return extra[k];
   const st = STAGES.filter(x => x.slots.includes(k))[0];
   return (st ? stageShort(st) + ' · ' : '') + QUESTIONS[genre][k].title;
@@ -71,7 +73,7 @@ export const actions = {
     if (I.kd.type === 'prompt') value = $('#pText').value;
     else { const o = {}; document.querySelectorAll('[data-exk]').forEach(t => { o[t.dataset.exk] = t.value; }); value = JSON.stringify(o); }
     el.disabled = true;
-    return api.saveSetting(S.pScope, S.pKind, value).then(reload).then(() => { toast('저장했어요. 학생이 서평을 새로 열 때부터 적용돼요.'); }).catch(e => { el.disabled = false; fail(e); });
+    return api.saveSetting(S.pScope, S.pKind, value).then(reload).then(() => { toast('저장했어요. 학생이 서평이나 토의를 새로 열 때부터 적용돼요.'); }).catch(e => { el.disabled = false; fail(e); });
   },
   pReset: function () {
     confirmBox(S.pScope === 'default' ? '고친 기본값을 지우고 처음 기본값으로 되돌릴까요?' : '이 수업방에서 따로 고친 내용을 지우고 기본값을 따를까요?', '되돌리기', true).then(ok => {

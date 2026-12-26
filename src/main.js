@@ -10,6 +10,8 @@ import { actions as advice, advHas, advSel, ADV_STAGES, editorFloat } from './re
 import { bkSync, flush, hasUnsaved, leaveEditor, markRaw } from './review/autosave.js';
 import { actions as editor, editorView, homeView, startEditor } from './review/editor.js';
 import { actions as docs } from './review/export.js';
+import { actions as gifts, giftAll, giftCount, giftFind } from './review/gifts.js';
+import { actions as tails } from './review/tails.js';
 import { actions as journal, jFlush, jMark, jq, journalCurrent } from './review/journal.js';
 import { actions as literature, cmClose, cmMap, copiedFromCard, openCmProfile, setX } from './review/literature.js';
 import { actions as questions, myqById, myqSave } from './review/questions.js';
@@ -18,6 +20,8 @@ import { session } from './store.js';
 import { $, LOGO, autosize, autosizeAll, closeModal, confirmBox, copyText, errMsg, esc, fail, setHtml, toast } from './ui.js';
 import { actions as dashboard, dashView, studentOverviewView } from './views/dashboard.js';
 import { actions as feed, feedView } from './views/feed.js';
+import { actions as groups, forms as groupForms, groupsView, teacherGroupsView } from './views/groups.js';
+import { actions as discuss, loadSession, sessionView, startPoll, unsavedSession } from './views/session.js';
 import { actions as guardian, codeView, finalsView, forms as guardianForms, loadFinals } from './views/guardian.js';
 import { actions as peers, pubsView } from './views/peers.js';
 import { actions as prompts, promptsView } from './views/prompts.js';
@@ -30,19 +34,20 @@ const APP_URL = new URL(import.meta.env.BASE_URL, location.origin).href;
 const VIEWS = {
   guest: guestView, profile: profileView, srooms: studentRoomsView, home: homeView, editor: editorView, feed: feedView, pubs: pubsView,
   dash: dashView, student: studentOverviewView, rooms: roomsView, roster: rosterView, prompts: promptsView, teachers: teachersView,
+  groups: groupsView, tgroups: teacherGroupsView, session: sessionView,
   gcode: codeView, gfinals: finalsView,
 };
 const NAV = {
-  student: [['home', '내 서평'], ['feed', '우리 반 일지'], ['pubs', '친구들 서평'], ['srooms', '수업방'], ['profile', '내 정보']],
+  student: [['home', '내 서평'], ['feed', '우리 반 일지'], ['groups', '모둠 토의'], ['pubs', '친구들 서평'], ['srooms', '수업방'], ['profile', '내 정보']],
   teacher: [['dash', '현황판'], ['rooms', '수업방 관리'], ['prompts', '프롬프트·예시']],
   admin: [['dash', '현황판'], ['rooms', '수업방 관리'], ['prompts', '프롬프트·예시'], ['teachers', '교사 관리']],
   guardian: [['gfinals', '자녀의 서평'], ['gcode', '자녀 연결하기']],
 };
-const PARENT = { roster: 'rooms', editor: 'home', student: 'dash' }; // 메뉴에 없는 화면은 어느 메뉴에 속하나
+const PARENT = { roster: 'rooms', editor: 'home', student: 'dash', tgroups: 'rooms' }; // 메뉴에 없는 화면은 어느 메뉴에 속하나
 const ROLE_NAME = { admin: '관리자', teacher: '교사', student: '학생', guardian: '학부모' };
 
 function topbar() {
-  const me = S.me, cur = S.view === 'feed' && me.role !== 'student' ? 'rooms' : PARENT[S.view] ?? S.view;
+  const me = S.me, staff = me?.role !== 'student', cur = S.view === 'feed' && staff ? 'rooms' : S.view === 'session' ? (staff ? 'rooms' : 'groups') : PARENT[S.view] ?? S.view;
   const nav = me ? NAV[me.role].filter(([v]) => (me.role === 'student' ? (me.profile || v === 'profile') && !(me.demo && v === 'profile') : v !== 'gfinals' || S.children?.length)) : [];
   const label = !me ? '' : me.role === 'student' ? (me.profile ? studentLabel(me.profile) : '') : esc(me.role === 'teacher' ? me.name : me.email);
   const demo = me?.demo ? '<button class="btn sm primary" data-act="endDemo">시범 마치기</button>' : me?.role === 'teacher' || me?.role === 'admin' ? '<button class="btn sm" data-act="openDemo">교사 시범</button>' : '';
@@ -60,18 +65,21 @@ setup({
     document.body.classList.toggle('with-drawer', S.view === 'editor' && S.drawer && S.tab !== 'final');
     autosizeAll();
   },
-  leave: async () => { if (S.view === 'editor') { await leaveEditor(); S.review = null; S.drawer = false; } },
+  leave: async () => { if (S.view === 'editor') { await leaveEditor(); S.review = null; S.drawer = false; } if (S.view === 'session') S.sessDraft = unsavedSession(); },
   /** 앞 화면의 자료가 잠깐 보이지 않게 먼저 비움 */
   enter: {
     editor: ({ id }) => { S.openId = id; S.review = null; },
-    roster: ({ rosterId }) => { S.rosterId = rosterId; S.roster = null; S.rsel = {}; },
+    roster: ({ rosterId }) => { S.rosterId = rosterId; S.roster = null; S.rosterTeams = []; S.rsel = {}; },
+    groups: () => { S.groups = null; },
+    tgroups: ({ roomId }) => { S.tgRoom = roomId; S.tgroups = null; },
+    session: ({ id, from }) => { S.sessId = id; S.sessFrom = from ?? ''; S.sess = null; startPoll(); },
     dash: ({ filter }) => { if (filter) { S.dashFilter = filter; S.dash = null; } },
     student: ({ id }) => { S.ovId = id; S.ov = null; S.ovTab = 'reviews'; },
     feed: ({ roomId }) => { S.feedRoom = roomId || (S.me.role === 'student' ? S.feedRoom : ''); S.feedAssign = 'all'; S.feed = null; },
     pubs: () => { S.pubs = null; },
   },
   loaders: {
-    home: async () => { bkSync(); const [, reviews] = await Promise.all([loadRooms(), api.myReviews()]); return { home: { reviews } }; },
+    home: async () => { bkSync(); const [, reviews, list] = await Promise.all([loadRooms(), api.myReviews(), api.myGifts()]); return { home: { reviews, gifts: list } }; },
     srooms: async () => { const [, reviews] = await Promise.all([loadRooms(), api.myReviews()]); return { home: { reviews } }; },
     editor: async () => {
       if (S.review) return {};
@@ -85,7 +93,10 @@ setup({
     dash: async () => { const [rooms, dash] = await Promise.all([api.listRooms(S.me), api.dashboard(S.dashFilter)]); return { rooms, dash }; },
     student: async () => ({ ov: await api.studentOverview(S.ovId) }),
     rooms: async () => { const [rooms, giftAllowed] = await Promise.all([api.listRooms(S.me), api.giftAllowed()]); return { rooms, giftAllowed }; },
-    roster: async () => { const [rooms, roster] = await Promise.all([api.listRooms(S.me), api.roster(S.rosterId)]); return { rooms, roster }; },
+    roster: async () => { const [rooms, roster, list] = await Promise.all([api.listRooms(S.me), api.roster(S.rosterId), api.teacherGroups(S.rosterId)]); return { rooms, roster, rosterTeams: list.filter((g) => g.kind === 'team') }; },
+    groups: async () => { const [, list] = await Promise.all([loadRooms(), api.myGroups()]); return { groups: list }; },
+    tgroups: async () => { const [rooms, roster, list] = await Promise.all([api.listRooms(S.me), api.roster(S.tgRoom), api.teacherGroups(S.tgRoom)]); return { rooms, tgroups: { roster, groups: list } }; },
+    session: loadSession,
     prompts: async () => { const [rooms, settings] = await Promise.all([api.listRooms(S.me), api.listSettings()]); return { rooms, settings }; },
     teachers: async () => { const [teachers, giftAllowed] = await Promise.all([api.listTeachers(), api.giftAllowed()]); return { teachers, giftAllowed }; },
     gfinals: loadFinals,
@@ -132,7 +143,7 @@ function dismissModal() {
 }
 const roomOf = (el) => S.rooms.find((r) => r.id === el.dataset.id);
 const ACT = {
-  ...editor, ...questions, ...literature, ...advice, ...docs, ...journal, ...dashboard, ...feed, ...peers, ...prompts, ...guardian,
+  ...editor, ...questions, ...literature, ...advice, ...docs, ...journal, ...dashboard, ...feed, ...peers, ...prompts, ...guardian, ...groups, ...discuss, ...tails, ...gifts,
 
   nav: (el) => go(el.dataset.view),
   restart: () => start(user),
@@ -234,6 +245,7 @@ document.addEventListener('input', (ev) => {
   if (t.matches('[data-digits]') && /\D/.test(t.value)) t.value = t.value.replace(/\D/g, '');
   if (t.matches('textarea[data-auto]')) autosize(t);
   if (S.review) editInput(t, d);
+  if (t.id === 'giftFind') giftFind(t.value.trim());
   if (t.id === 'dashSearch') {
     S.search = t.value.trim();
     clearTimeout(S.searchTimer);
@@ -287,6 +299,9 @@ const CHANGE = {
   feedRoom: (t) => { S.feedRoom = t.value; S.feedAssign = 'all'; S.feed = null; render(); return reload(); },
   feedAssign: (t) => { S.feedAssign = t.value; render(); },
   amKind: (t) => { $('#amText').value = jq(t.value).text; },
+  giftAll: (t) => giftAll(t.checked),
+  'gift-k': () => giftCount(),
+  'gift-j': () => giftCount(),
   'adv-k': (t) => {
     advSel()[t.value] = t.checked;
     const none = !ADV_STAGES.some(([k]) => S.advSel[k] && advHas(k));
@@ -312,12 +327,12 @@ document.addEventListener('change', async (ev) => {
   }
 });
 // 저장되지 않은 글이 있으면 창을 닫기 전에 한 번 더 묻고, 그사이 이 기기에 보관해 둠
-window.addEventListener('beforeunload', (ev) => { if (S.review && hasUnsaved()) { flush(); jFlush(); ev.preventDefault(); } });
+window.addEventListener('beforeunload', (ev) => { if (S.review && hasUnsaved()) { flush(); jFlush(); ev.preventDefault(); } if (unsavedSession()) ev.preventDefault(); });
 // 휴대폰은 창을 닫을 때 위 알림이 없을 수 있어, 화면이 가려질 때 저장
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.review) { flush(); jFlush(); } });
 
 const FORMS = {
-  ...guardianForms,
+  ...guardianForms, ...groupForms,
   profileForm: async (data) => {
     const first = !S.me.profile;
     S.me.profile = await api.saveProfile(S.me, data);

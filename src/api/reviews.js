@@ -2,6 +2,8 @@
 import { BOOK_FIELDS, SETTING_KINDS, SLOT_ORDER } from '../content.js';
 import { supabase } from '../supabase.js';
 import { changed, labels, rpc, run, staffNames } from './base.js';
+import { myPeers, reviewTails, studentDiscussions } from './discuss.js';
+import { importMarks } from './gifts.js';
 import { journalOut, listRounds } from './journals.js';
 
 const X_KEYS = ['plot5', 'plot6', 'charmap', 'conflictMap', 'myqs'];
@@ -43,14 +45,14 @@ async function load(me, id) {
 /** 학생: 내 서평을 편집할 자료 (수업방의 일지 회차·프롬프트·예시까지) */
 export async function getMyReview(me, id) {
   const r = await load(me, id);
-  const [assigns, settings] = await Promise.all([r.roomId ? listRounds(r.roomId) : [], loadSettings(r.roomId)]);
-  return { ...r, assigns, prompt: settings.prompt('review'), myqPrompt: settings.prompt('myq'), examples: settings.examples(`examples:${r.genre}`) };
+  const [assigns, settings, peers, tails, giftOn] = await Promise.all([r.roomId ? listRounds(r.roomId) : [], loadSettings(r.roomId), myPeers(), reviewTails(id), r.roomId ? rpc('gift_on', { p_room: r.roomId }) : false]);
+  return { ...r, assigns, peers, tails, giftOn, prompt: settings.prompt('review'), myqPrompt: settings.prompt('myq'), examples: settings.examples(`examples:${r.genre}`) };
 }
 export const pubReview = load;
 export async function teacherReview(me, id) {
   const r = await load(me, id);
-  const student = await run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', r.ownerId).single());
-  return { ...r, student };
+  const [student, tails, imported] = await Promise.all([run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', r.ownerId).single()), reviewTails(id), importMarks(id)]);
+  return { ...r, student, tails, imported };
 }
 /** 진행률만 다시 셈할 때 쓰는 가벼운 읽기 */
 export async function bareReview(id) {
@@ -111,23 +113,24 @@ export async function dashboard(filter) {
     .sort((a, b) => a.cohort - b.cohort || order.compare(a.class_no, b.class_no) || a.number - b.number || order.compare(a.name, b.name));
 }
 export async function studentOverview(personId) {
-  const [profile, staff, members, reviews, journals] = await Promise.all([
+  const [profile, staff, members, reviews, journals, discuss] = await Promise.all([
     run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', personId).maybeSingle()),
     staffNames(),
     run(supabase.from('members').select('rooms(id, name, school_year)').eq('person_id', personId)),
     run(supabase.from('reviews').select('id, genre, title, progress, stage, extra, final_text, updated_at, review_finals(completed_at), review_advice(review_id), review_feedback(seen_at), journals(count)').eq('person_id', personId).order('created_at')),
     run(supabase.from('journals').select('*, reviews(title), journal_comments(count)').eq('person_id', personId).order('created_at', { ascending: false })),
+    studentDiscussions(personId),
   ]);
   if (!profile) throw new Error('학생을 찾을 수 없습니다.');
   return {
-    id: personId, profile, demo: staff.has(personId), rooms: members.map((m) => m.rooms),
+    id: personId, profile, discuss, demo: staff.has(personId), rooms: members.map((m) => m.rooms),
     reviews: reviews.map((r) => ({ id: r.id, genre: r.genre, title: r.title, progress: r.progress, stageReached: r.stage, extraCount: r.extra, finalLen: r.final_text.trim().length, completedAt: r.review_finals?.completed_at, hasAdvice: !!r.review_advice, feedback: !r.review_feedback ? 'none' : r.review_feedback.seen_at ? 'seen' : 'unseen', journalCount: r.journals[0]?.count ?? 0 })),
     journals: journals.map((j) => ({ ...journalOut({ ...j, journal_comments: [] }, () => '', {}), title: j.reviews?.title, commentCount: j.journal_comments[0]?.count ?? 0 })),
   };
 }
 
 /* ───────── 프롬프트·예시: 수업방 설정 → 기본값(관리자) → 처음 값(content.js) ───────── */
-async function loadSettings(roomId) {
+export async function loadSettings(roomId) {
   const q = supabase.from('prompt_settings').select('room_id, kind, value');
   const rows = await run(roomId ? q.or(`room_id.is.null,room_id.eq.${roomId}`) : q.is('room_id', null));
   const value = (room, kind) => rows.find((s) => (room ? s.room_id : !s.room_id) && s.kind === kind)?.value;

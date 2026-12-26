@@ -804,3 +804,17 @@ a:focus-visible, button:focus-visible { outline: 3px solid rgba(31,92,77,.45); o
 .u-w-100pc { width: 100% !important; }
 .u-w-90 { width: 90px !important; }
 .u-w-auto { width: auto !important; }
+
+/* ── 모둠 토의·꼬리 질문·짝에게 보내기 (3단계) ── */
+.sec-h { font-size: 17px; margin: 18px 0 10px; }
+.share-note { background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+.sh-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.sh-card summary, .sess-ex summary, .tail-new summary { cursor: pointer; color: var(--accent); font-weight: 700; margin-top: 6px; }
+.sh-body { max-height: 420px; overflow: auto; }
+.sh-topic, .line p, .sum-text, .tail, .peer { overflow-wrap: anywhere; }
+.sh-h .letter { flex: none; }
+.g-no { width: auto; padding: 4px 8px; font-size: 13px; }
+.gift-pick[hidden] { display: none; }
+.starter-row .chip { border: 1px solid var(--line); background: var(--surface-2); font: inherit; font-size: 12.5px; text-align: left; }
+.dg-card h3 { margin: 0; }
+@media (max-width: 640px) { .step-card { grid-template-columns: 1fr; } }

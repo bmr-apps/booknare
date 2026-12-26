@@ -11,6 +11,17 @@ export function setHtml(el, html) {
   paint(el);
 }
 function paint(el) { el.querySelectorAll('[data-css]').forEach((x) => { x.style.cssText = x.dataset.css; }); }
+/** el 안을 새로 그리되, data-keep 을 붙인 칸에 쓰던 글과 펼쳐 둔 상자(details)는 그대로 둠 */
+export function keepHtml(el, html) {
+  const kept = [...el.querySelectorAll('[data-keep]')].map((x) => [x.dataset.keep, x.value, x.value !== x.defaultValue, x.open]);
+  setHtml(el, html);
+  el.querySelectorAll('[data-keep]').forEach((x) => {
+    const [, value, dirty, open] = kept.find(([k]) => k === x.dataset.keep) ?? [];
+    if (dirty && value !== undefined) x.value = value;
+    if (open !== undefined) x.open = open;
+  });
+  autosizeAll(el);
+}
 /** el 을 새 HTML 로 바꿔 끼움 */
 export function swapHtml(el, html) {
   const box = document.createElement('div');

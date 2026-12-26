@@ -1,5 +1,6 @@
 // 문학 활동: 줄거리 정리, 인물 관계도, 갈등 정리
 import { LIT } from '../content.js';
+import { impBadge } from '../labels.js';
 import { filled, isLit, rv, trimS } from '../progress.js';
 import { S } from '../state.js';
 import { $, autosizeAll, closeModal, confirmBox, esc, openModal, redrawModal, setHtml, swapHtml, toast } from '../ui.js';
@@ -370,11 +371,11 @@ export function litView(r, stageId) {
   if (!isLit(r) || !r.xo) return '';
   let h = '';
   if (stageId === 'fact') {
-    if (hasPlot5(r)) h += '<div class="lv-block"><div class="lv-t">[선택] 5단 구성' + '</div>' + LIT.plot5.map(p => trimS(r.xo.plot5[p.key]) ? '<p><b>' + p.name + '</b> ' + esc(r.xo.plot5[p.key]) + '</p>' : '').join('') + '</div>';
-    if (hasPlot6(r)) h += '<div class="lv-block"><div class="lv-t">[선택] 6줄 이야기' + '</div>' + LIT.plot6.map((l, i) => trimS(r.xo.plot6[i]) ? '<p><b>' + l[0] + '</b> ' + esc(r.xo.plot6[i]) + '</p>' : '').join('') + '</div>';
+    if (hasPlot5(r)) h += '<div class="lv-block"><div class="lv-t">[선택] 5단 구성' + impBadge(r, 'plot5') + '</div>' + LIT.plot5.map(p => trimS(r.xo.plot5[p.key]) ? '<p><b>' + p.name + '</b> ' + esc(r.xo.plot5[p.key]) + '</p>' : '').join('') + '</div>';
+    if (hasPlot6(r)) h += '<div class="lv-block"><div class="lv-t">[선택] 6줄 이야기' + impBadge(r, 'plot6') + '</div>' + LIT.plot6.map((l, i) => trimS(r.xo.plot6[i]) ? '<p><b>' + l[0] + '</b> ' + esc(r.xo.plot6[i]) + '</p>' : '').join('') + '</div>';
     const m = r.xo.charmap;
     if (m.chars.length) {
-      h += '<div class="lv-block"><div class="lv-t">[선택] 인물 관계도' + '</div><div class="cm-board ro">' + cmSvg(m, false) + '</div>' +
+      h += '<div class="lv-block"><div class="lv-t">[선택] 인물 관계도' + impBadge(r, 'charmap') + '</div><div class="cm-board ro">' + cmSvg(m, false) + '</div>' +
         (m.rels.length ? '<ul class="lv-list">' + m.rels.map(x => '<li>' + esc(relText(m, x)) + '</li>').join('') + '</ul>' : '') +
         m.chars.map(c => {
           const rows = profileRows(c, m);
@@ -385,7 +386,7 @@ export function litView(r, stageId) {
   }
   if (stageId === 'infer' && hasCF(r)) {
     const c = r.xo.conflictMap;
-    h += '<div class="lv-block"><div class="lv-t">[선택] 갈등 정리' + '</div><dl>' + CF_LABELS.map(l => trimS(c[l[0]]) ? '<dt>' + l[1] + '</dt><dd>' + esc(c[l[0]]) + '</dd>' : '').join('') + '</dl></div>';
+    h += '<div class="lv-block"><div class="lv-t">[선택] 갈등 정리' + impBadge(r, 'conflictMap') + '</div><dl>' + CF_LABELS.map(l => trimS(c[l[0]]) ? '<dt>' + l[1] + '</dt><dd>' + esc(c[l[0]]) + '</dd>' : '').join('') + '</dl></div>';
   }
   return h;
 }

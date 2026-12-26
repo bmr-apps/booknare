@@ -1,7 +1,7 @@
 // 교사: 현황판, 학생별 모아 보기, 서평 보기와 피드백
 import * as api from '../api.js';
 import { BOOK_FIELDS, QUESTIONS, STAGES } from '../content.js';
-import { genreChip, roomTitle, stageShort, studentLabel } from '../labels.js';
+import { genreChip, impBadge, impSummary, roomTitle, stageShort, studentLabel } from '../labels.js';
 import { go, reload, render } from '../nav.js';
 import { EDIT_STAGES, jHasContent, parseX, requiredSet, visibleSlots } from '../progress.js';
 import { adviceView } from '../review/advice.js';
@@ -9,6 +9,7 @@ import { chipsHtml } from '../review/editor.js';
 import { journalBody, journalComments } from '../review/journal.js';
 import { litView } from '../review/literature.js';
 import { myqTeacherBlock } from '../review/questions.js';
+import { tailsTeacherBlock } from '../review/tails.js';
 import { S } from '../state.js';
 import { $, closeModal, esc, fail, loadingBox, openModal, redrawModal, shortTime, toast } from '../ui.js';
 import { pubFbItem } from './peers.js';
@@ -59,7 +60,7 @@ export function studentOverviewView() {
   const p = o.profile;
   out += '<div class="ov-head"><h1>' + esc(p.name) + '</h1>' + (o.demo ? '<span class="chip demo">교사 시범</span>' : '<span class="muted">(' + esc(p.cohort) + ')기 ' + esc(p.class_no) + '반 ' + esc(p.number) + '번</span>') +
     '<span class="small muted">' + o.rooms.map(r => esc(roomTitle(r))).join(' · ') + '</span></div>';
-  const tabs = [['reviews', '서평', o.reviews.length], ['journals', '독서 일지', o.journals.length]];
+  const tabs = [['reviews', '서평', o.reviews.length], ['journals', '독서 일지', o.journals.length], ['discuss', '모둠 토의', o.discuss.length]];
   out += '<div class="tabs">' + tabs.map(t => '<button data-act="ovTab" data-k="' + t[0] + '" class="' + (S.ovTab === t[0] ? 'on' : '') + '">' + t[1] + ' <span class="pill-n">' + t[2] + '</span></button>').join('') + '</div>';
   const empty = m => '<div class="empty">' + m + '</div>';
   if (S.ovTab === 'reviews') out += o.reviews.length ? '<p class="small muted u-mb-8">서평을 누르면 내용을 보고 피드백을 쓸 수 있어요.</p><div class="rchips">' + o.reviews.map(rchip).join('') + '</div>' : empty('아직 쓴 서평이 없어요.');
@@ -68,9 +69,14 @@ export function studentOverviewView() {
     return '<div class="ov-card"><h3>『' + esc(j.title || '제목 없음') + '』</h3><div class="small muted">' + esc(shortTime(j.createdAt)) + (j.pages ? ' · ' + esc(j.pages) + '쪽' : '') + (j.commentCount ? ' · 댓글 ' + j.commentCount : '') + '</div>' +
       f('오늘 읽은 내용', j.summary) + f('인상 깊은 문장' + (j.quotePage ? ' (' + esc(j.quotePage) + '쪽)' : ''), j.quote) + f('새롭게 알게 된 것·새로 든 생각', j.learn) + f('느낀 점', j.feel) + f('궁금한 점', j.wonder) + '</div>';
   }).join('') + '</div>' : empty('아직 쓴 독서 일지가 없어요.');
+  if (S.ovTab === 'discuss') out += o.discuss.length ? `<div class="ov-grid">${o.discuss.map(discussCard).join('')}</div>` : empty('참여한 모둠 토의가 없어요.');
   return out;
 }
 
+function discussCard(d) {
+  const f = (l, v) => (v ? `<div class="lab">${l}</div><div class="txt">${esc(v)}</div>` : '');
+  return `<div class="ov-card"><h3>${esc(d.title)}</h3><div class="small muted">${esc(d.room)} · ${esc(d.group)} · ${esc(d.members.join(', '))}</div>${f('이 학생이 낸 논제', d.topic)}${d.lines.length ? f(`이 학생의 말 ${d.lines.length}개`, d.lines.map((l) => `• ${l}`).join('\n')) : '<div class="lab">이 학생의 말 없음</div>'}${f('모둠 정리', d.summary)}<div class="u-mt-8"><button class="btn sm" data-act="ovSession" data-id="${esc(d.id)}">토의 전체 보기</button></div></div>`;
+}
 export function rchip(r) {
   const stages = EDIT_STAGES;
   const st = stages[Math.min(r.stageReached, stages.length - 1)];
@@ -95,7 +101,7 @@ export function openTR(id) {
 export function renderTR() {
   const r = S.tr; if (!r || r.loading) return;
   const q = QUESTIONS[r.genre];
-  const bookRows = BOOK_FIELDS.map(f => '<dt>' + esc(f.label) + '</dt><dd>' + (esc(r.book[f.key]) || '<span class="muted">—</span>') + '</dd>').join('');
+  const bookRows = BOOK_FIELDS.map(f => '<dt>' + esc(f.label) + '</dt><dd>' + (esc(r.book[f.key]) || '<span class="muted">—</span>') + impBadge(r, f.key) + '</dd>').join('');
   const stagesHtml = STAGES.slice(1).map((st, j) => {
     const i = j + 1;
     const req = requiredSet(st);
@@ -104,7 +110,7 @@ export function renderTR() {
       st.slots.map(s => {
         const a = String(r.answers[s] || '').trim();
         if (!visibleSlots(st, r).includes(s)) return '';
-        return '<div class="tr-q"><div class="qt">' + esc(q[s].title) + (req[s] ? ' <span class="chip req">필수</span>' : ' <span class="chip opt">고른 활동</span>') + '</div>' + chipsHtml(r, s) + '<div class="a' + (a ? '' : ' empty-a') + '">' + (a ? esc(a) : '쓰지 않음') + '</div></div>';
+        return '<div class="tr-q"><div class="qt">' + esc(q[s].title) + (req[s] ? ' <span class="chip req">필수</span>' : ' <span class="chip opt">고른 활동</span>') + impBadge(r, s) + '</div>' + chipsHtml(r, s) + '<div class="a' + (a ? '' : ' empty-a') + '">' + (a ? esc(a) : '쓰지 않음') + '</div></div>';
       }).join('') + litView(r, st.id) + '</div>';
   }).join('');
   let side = '';
@@ -121,18 +127,18 @@ export function renderTR() {
     side = '<p class="muted small u-mb-10">' + (r.shared ? '학생이 이 서평을 친구에게 공개했어요 (' + esc(shortTime(r.sharedAt)) + '). ' : '지금은 친구에게 공개하지 않은 서평이에요. ') + '알맞지 않은 피드백은 지울 수 있어요.</p>' +
       (r.pubFb.length ? r.pubFb.map(pubFbItem).join('') : '<div class="empty u-p-24">아직 친구 피드백이 없어요.</div>');
   } else if (S.trTab === 'adv') {
-    side = (r.advice ? adviceView(r.advice) + '<p class="muted small u-m-8-0-16">학생이 저장한 시각: ' + esc(shortTime(r.adviceAt)) + '</p>' : '<div class="empty u-p-24">지금 저장된 제미나이 조언이 없어요.</div>');
+    side = (r.advice ? impBadge(r, 'advice') + adviceView(r.advice) + '<p class="muted small u-m-8-0-16">학생이 저장한 시각: ' + esc(shortTime(r.adviceAt)) + '</p>' : '<div class="empty u-p-24">지금 저장된 제미나이 조언이 없어요.</div>');
   } else {
     side = guardianTab(r);
   }
   const jl = (r.journals || []).filter(jHasContent);
-  const journalBlock = jl.length ? '<div class="tr-stage u-c-0f766e"><h4>독서 일지 (' + jl.length + ')</h4>' + jl.map(j => '<div class="tr-q"><div class="qt">' + esc(j.qText ? '회차 일지' : '일지') + (j.pages ? ' · ' + esc(j.pages) + '쪽' : '') + ' · ' + esc(shortTime(j.createdAt)) + '</div><div class="a">' + journalBody(j) + journalComments(j, false) + '</div></div>').join('') + '</div>' : '';
-  const html = '<div class="modal-head"><div class="u-fx-1 u-mw-0"><div class="btn-row">' + genreChip(r.genre) + (r.roomName ? '<span class="chip">' + esc(r.roomName) + '</span>' : '') + '<span class="chip">' + r.progress + '%</span>' + '<span class="chip">골라 쓴 활동 ' + r.extraCount + '가지</span>' + '</div>' +
+  const journalBlock = jl.length ? '<div class="tr-stage u-c-0f766e"><h4>독서 일지 (' + jl.length + ')</h4>' + jl.map(j => '<div class="tr-q"><div class="qt">' + esc(j.qText ? '회차 일지' : '일지') + (j.pages ? ' · ' + esc(j.pages) + '쪽' : '') + ' · ' + esc(shortTime(j.createdAt)) + impBadge(r, 'j:' + j.entryId) + '</div><div class="a">' + journalBody(j) + journalComments(j, false) + '</div></div>').join('') + '</div>' : '';
+  const html = '<div class="modal-head"><div class="u-fx-1 u-mw-0"><div class="btn-row">' + genreChip(r.genre) + (r.roomName ? '<span class="chip">' + esc(r.roomName) + '</span>' : '') + '<span class="chip">' + r.progress + '%</span>' + '<span class="chip">골라 쓴 활동 ' + r.extraCount + '가지</span>' + impSummary(r) + '</div>' +
     '<h3 class="u-mt-4">' + esc(r.book.title || '제목 없는 서평') + ' <span class="muted u-fs-14 u-fw-600">— ' + studentLabel(r.student) + '</span></h3></div><button class="btn ghost" data-act="closeModal">닫기 ✕</button></div>' +
     '<div class="tr-grid"><div class="tr-answers"><dl class="book-info">' + bookRows + '</dl>' + stagesHtml +
     '<div class="tr-stage u-c-accent"><h4>서평 글' + (r.completed ? ' <span class="chip done-chip">완성 ' + esc(shortTime(r.completed.at)) + '</span>' : ' <span class="chip">완성 전</span>') + '</h4>' +
     (String(r.finalReview || '').trim() ? '<div class="tr-q">' + (r.finalTitle ? '<div class="qt u-fs-15 u-co-ink">' + esc(r.finalTitle) + '</div>' : '') + '<div class="a">' + esc(r.finalReview) + '</div><div class="muted small u-mt-6">' + String(r.finalReview).trim().length + '자</div></div>' : '<div class="tr-q"><div class="a empty-a">아직 쓰지 않음</div></div>') + lastFinalHtml(r) + '</div>' +
-    myqTeacherBlock(r) + journalBlock +
+    myqTeacherBlock(r) + tailsTeacherBlock(r) + journalBlock +
     '<p class="muted small">마지막 저장: ' + esc(shortTime(r.updatedAt)) + '</p></div>' +
     '<div class="tr-side"><div class="tabs"><button data-act="trTab" data-tab="fb" class="' + (S.trTab === 'fb' ? 'on' : '') + '">피드백 쓰기</button><button data-act="trTab" data-tab="adv" class="' + (S.trTab === 'adv' ? 'on' : '') + '">제미나이 조언</button><button data-act="trTab" data-tab="pub" class="' + (S.trTab === 'pub' ? 'on' : '') + '">친구 (' + r.pubFb.length + ')</button>' + '<button data-act="trTab" data-tab="home" class="' + (S.trTab === 'home' ? 'on' : '') + '">학부모 (' + r.guardianFb.length + ')</button>' + '</div><div class="tr-side-body">' + side + '</div></div></div>';
   redrawModal(html, { wide: true }, ['.tr-answers', '.tr-side', '.tr-grid']);
@@ -182,6 +188,7 @@ export function roomOptions(selected, special) {
 const roomName = (id) => { const r = S.rooms?.find((x) => x.id === id); return r ? r.name : ''; };
 
 Object.assign(actions, {
+  ovSession: (el) => go('session', { id: el.dataset.id, from: S.ovId }),
   dashRoom: (el) => go('dash', { filter: el.dataset.id }),
   hideGfb: async (el) => {
     const hide = el.dataset.v === '1';
