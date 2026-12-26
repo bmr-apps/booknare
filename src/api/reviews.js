@@ -15,14 +15,14 @@ export const createReview = (genre, roomId) => rpc('create_review', { p_genre: g
 export const deleteReview = (id) => rpc('delete_review', { p_review: id });
 
 /* ───────── 서평 한 편 ───────── */
-const FULL = '*, rooms(name, school_year), review_finals(*), review_advice(advice, updated_at), review_feedback(*), peer_feedback(*), journals(*, journal_comments(*)), guardian_feedback(id, text, at, hidden_at)';
+const FULL = '*, rooms(name, school_year, teacher_id), review_finals(*), review_advice(advice, updated_at), review_feedback(*), peer_feedback(*), journals(*, journal_comments(*)), guardian_feedback(id, text, at, hidden_at)';
 
 /** DB 줄 → 화면이 쓰는 모양 */
 function shape(row, name, me) {
   const w = row.work, fb = row.review_feedback, fin = row.review_finals;
   const pick = (keys, from) => Object.fromEntries(keys.map((k) => [k, from[k] || '']));
   return {
-    id: row.id, genre: row.genre, ownerId: row.person_id, roomId: row.room_id ?? '', roomName: row.rooms ? `${row.rooms.school_year} ${row.rooms.name}` : '',
+    id: row.id, genre: row.genre, ownerId: row.person_id, roomId: row.room_id ?? '', roomTeacher: row.rooms?.teacher_id, roomName: row.rooms ? `${row.rooms.school_year} ${row.rooms.name}` : '',
     book: pick([...BOOK_FIELDS.map((f) => f.key), 'publisher'], row), answers: pick(SLOT_ORDER, w), x: pick(X_KEYS, w),
     chips: parse(w.chips, {}), picks: parse(w.picks, []), finalTitle: row.final_title, finalReview: row.final_text,
     progress: row.progress, stageReached: row.stage, extraCount: row.extra, updatedAt: row.updated_at, shared: !!row.shared_at, sharedAt: row.shared_at,
@@ -45,14 +45,14 @@ async function load(me, id) {
 /** 학생: 내 서평을 편집할 자료 (수업방의 일지 회차·프롬프트·예시까지) */
 export async function getMyReview(me, id) {
   const r = await load(me, id);
-  const [assigns, settings, peers, tails, giftOn] = await Promise.all([r.roomId ? listRounds(r.roomId) : [], loadSettings(r.roomId), myPeers(), reviewTails(id), r.roomId ? rpc('gift_on', { p_room: r.roomId }) : false]);
+  const [assigns, settings, peers, tails, giftOn] = await Promise.all([r.roomId ? listRounds(r.roomId) : [], loadSettings(r.roomId), me.stage3 ? myPeers() : [], me.stage3 ? reviewTails(id) : [], me.stage3 && r.roomId ? rpc('gift_on', { p_room: r.roomId }) : false]);
   return { ...r, assigns, peers, tails, giftOn, prompt: settings.prompt('review'), myqPrompt: settings.prompt('myq'), examples: settings.examples(`examples:${r.genre}`) };
 }
 export const pubReview = load;
 export async function teacherReview(me, id) {
   const r = await load(me, id);
-  const [student, tails, imported] = await Promise.all([run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', r.ownerId).single()), reviewTails(id), importMarks(id)]);
-  return { ...r, student, tails, imported };
+  const [student, tails, imported] = await Promise.all([run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', r.ownerId).single()), me.stage3 ? reviewTails(id) : [], importMarks(id)]);
+  return { ...r, canEdit: me.role === 'admin' || r.roomTeacher === me.id, student, tails, imported };
 }
 /** 진행률만 다시 셈할 때 쓰는 가벼운 읽기 */
 export async function bareReview(id) {

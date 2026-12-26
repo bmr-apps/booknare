@@ -10,7 +10,7 @@ import { $, confirmBox, esc, fail, loadingBox, shortTime, toast } from '../ui.js
 const DISCUSS_EX = ['discussTopic', 'discussLine', 'discussSummary'];
 export function exKeys(genre) {
   const keys = ['book'].concat(SLOT_ORDER);
-  return (genre === 'literary' ? keys.concat(['plot5', 'plot6', 'charmap', 'conflictMap']) : keys).concat(['jSummary', 'journal'], genre === 'literary' ? DISCUSS_EX : []);
+  return (genre === 'literary' ? keys.concat(['plot5', 'plot6', 'charmap', 'conflictMap']) : keys).concat(['jSummary', 'journal'], genre === 'literary' && S.me.stage3 ? DISCUSS_EX : []);
 }
 export function exKeyLabel(genre, k) {
   if (k === 'book') return '예시 책 이름';
@@ -46,7 +46,7 @@ export function promptsView() {
   const I = promptScopeInfo();
   const scopes = '<div class="p-scopes"><button class="p-scope' + (S.pScope === 'default' ? ' on' : '') + '" data-act="pScope" data-v="default"><b>기본값</b><span class="muted small">모든 수업방' + (S.me.role === 'admin' ? '' : ' · 보기만') + '</span></button>' +
     S.rooms.filter(r => !r.archived).map(r => { const n = S.settings.filter(s => s.roomId === r.id).length; return '<button class="p-scope' + (S.pScope === r.id ? ' on' : '') + '" data-act="pScope" data-v="' + esc(r.id) + '"><b>' + esc(r.name) + '</b><span class="muted small">' + esc(r.school_year) + ' · ' + esc(r.teacher) + (r.canEdit ? '' : ' · 보기만') + (n ? ' · 따로 고침 ' + n : '') + '</span></button>'; }).join('') + '</div>';
-  const kinds = '<div class="tabs">' + SETTING_KINDS.map(k => '<button data-act="pKind" data-v="' + k.kind + '" class="' + (S.pKind === k.kind ? 'on' : '') + '">' + esc(k.label) + '</button>').join('') + '</div>';
+  const kinds = '<div class="tabs">' + SETTING_KINDS.filter(k => S.me.stage3 || !k.kind.startsWith('discuss')).map(k => '<button data-act="pKind" data-v="' + k.kind + '" class="' + (S.pKind === k.kind ? 'on' : '') + '">' + esc(k.label) + '</button>').join('') + '</div>';
   const srcText = { builtin: '처음 기본값을 쓰고 있어요.', edited: '관리자가 고친 기본값을 쓰고 있어요.', default: '기본값을 따르고 있어요. 여기서 고치면 이 수업방에만 적용돼요.', room: '이 수업방만 따로 고친 내용을 쓰고 있어요.' }[I.src];
   const meta = I.row ? '<span class="muted small">마지막으로 고친 사람: ' + esc(I.row.updatedBy) + ' · ' + esc(shortTime(I.row.updatedAt)) + '</span>' : '';
   let body = '<p class="small u-m-12-0"><b>' + srcText + '</b> ' + meta + '</p>';

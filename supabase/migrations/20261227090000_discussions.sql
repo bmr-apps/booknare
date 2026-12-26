@@ -8,7 +8,6 @@
 -- ───────────── 표 ─────────────
 create table booknare.discuss_groups (
   id uuid primary key default gen_random_uuid(),
-  legacy_id text unique,                          -- 옛 시트 자료 이전용
   room_id uuid not null references booknare.rooms(id),
   kind text not null check (kind in ('team', 'open')), -- team: 교사가 명단에서 짠 모둠, open: 코드·목록으로 들어오는 토의방
   no int check (no between 1 and 10),             -- team 만: 모둠 번호
@@ -32,7 +31,6 @@ create index on booknare.discuss_members (person_id);
 
 create table booknare.discuss_sessions (
   id uuid primary key default gen_random_uuid(),
-  legacy_id text unique,
   group_id uuid not null references booknare.discuss_groups(id),
   title text not null check (length(title) between 1 and 100),
   book_mode text not null default 'auto' check (book_mode in ('auto', 'same', 'diff')),
@@ -75,7 +73,6 @@ create index on booknare.discuss_lines (author_id);
 
 create table booknare.tail_questions (
   id uuid primary key default gen_random_uuid(),
-  legacy_id text unique,
   review_id uuid not null references booknare.reviews(id),
   slot text not null check (slot ~ '^[ficerm][1-4]$'),
   author_id uuid not null references booknare.people(id),

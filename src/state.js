@@ -17,6 +17,7 @@ export function resetState() {
     groups: null, tgroups: null, rosterTeams: [], tgRoom: null, sess: null, sessId: null, sessFrom: '', sessSet: null, sessMine: null, sessDraft: null, sumEdit: false, sumDraft: null, sumBase: 0, sessAdvEdit: false,
     // 교사
     dash: null, dashFilter: 'all', dashSort: 'class', dashWait: false, search: '', ov: null, ovTab: 'reviews', tr: null, trTab: 'fb', settings: null, pScope: 'default', pKind: 'review',
+    legacy: null, lg: null, stage3Open: false,
     // 일지 모음·친구들 서평·학부모
     feed: null, feedRoom: '', feedAssign: 'all', pubs: null, pub: null, children: null, childId: null, finals: null, final: null,
   });

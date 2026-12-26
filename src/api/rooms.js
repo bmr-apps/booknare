@@ -15,11 +15,14 @@ function checkRoomName(v) {
 export async function loadMe(email) {
   if (!(await rpc('ensure_me'))) return null;
   const id = await rpc('my_id');
-  const [staff, profile] = await Promise.all([
+  const [staff, profile, app] = await Promise.all([
     run(supabase.from('staff').select('name, role').eq('person_id', id).eq('active', true).maybeSingle()),
     run(supabase.from('profiles').select('cohort, class_no, number, name').eq('person_id', id).maybeSingle()),
+    run(supabase.from('app_settings').select('stage3_open').single()),
   ]);
-  return { id, email, role: staff?.role ?? 'student', name: staff?.name ?? '', profile };
+  const role = staff?.role ?? 'student';
+  // stage3: 모둠 토의·꼬리 질문·짝에게 보내기를 보일지. 공개 전에는 관리자에게만
+  return { id, email, role, name: staff?.name ?? '', profile, stage3: app.stage3_open || role === 'admin' };
 }
 
 export async function saveProfile(me, form) {
@@ -90,6 +93,8 @@ export async function inviteTeacher(form) {
 export const setTeacherActive = (personId, active) => rpc('set_teacher_active', { p_person: personId, p_active: active });
 
 export const giftAllowed = async () => (await run(supabase.from('app_settings').select('gift_allowed').single())).gift_allowed;
+export const stage3Open = async () => (await run(supabase.from('app_settings').select('stage3_open').single())).stage3_open;
+export const setStage3 = (on) => changed(supabase.from('app_settings').update({ stage3_open: on }).eq('id', true).select('id'), '관리자만 바꿀 수 있습니다.');
 export const setGiftAllowed = (on) => changed(supabase.from('app_settings').update({ gift_allowed: on }).eq('id', true).select('id'), '관리자만 바꿀 수 있습니다.');
 
 /** 수업방 나가기. to: 이 방에서 쓴 서평과 일지를 옮길 방. 옮긴 서평 수를 돌려줌 */

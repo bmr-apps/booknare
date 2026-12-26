@@ -17,7 +17,7 @@ import { actions as literature, cmClose, cmMap, copiedFromCard, openCmProfile, s
 import { actions as questions, myqById, myqSave } from './review/questions.js';
 import { S, resetState } from './state.js';
 import { session } from './store.js';
-import { $, LOGO, autosize, autosizeAll, closeModal, confirmBox, copyText, errMsg, esc, fail, setHtml, toast } from './ui.js';
+import { $, LOGO, autosize, autosizeAll, closeModal, confirmBox, copyText, errMsg, esc, fail, loadingBox, setHtml, toast } from './ui.js';
 import { actions as dashboard, dashView, studentOverviewView } from './views/dashboard.js';
 import { actions as feed, feedView } from './views/feed.js';
 import { actions as groups, forms as groupForms, groupsView, teacherGroupsView } from './views/groups.js';
@@ -36,6 +36,7 @@ const VIEWS = {
   dash: dashView, student: studentOverviewView, rooms: roomsView, roster: rosterView, prompts: promptsView, teachers: teachersView,
   groups: groupsView, tgroups: teacherGroupsView, session: sessionView,
   gcode: codeView, gfinals: finalsView,
+  legacy: () => S.legacy?.view() ?? loadingBox(),
 };
 const NAV = {
   student: [['home', '내 서평'], ['feed', '우리 반 일지'], ['groups', '모둠 토의'], ['pubs', '친구들 서평'], ['srooms', '수업방'], ['profile', '내 정보']],
@@ -43,12 +44,12 @@ const NAV = {
   admin: [['dash', '현황판'], ['rooms', '수업방 관리'], ['prompts', '프롬프트·예시'], ['teachers', '교사 관리']],
   guardian: [['gfinals', '자녀의 서평'], ['gcode', '자녀 연결하기']],
 };
-const PARENT = { roster: 'rooms', editor: 'home', student: 'dash', tgroups: 'rooms' }; // 메뉴에 없는 화면은 어느 메뉴에 속하나
+const PARENT = { legacy: 'teachers', roster: 'rooms', editor: 'home', student: 'dash', tgroups: 'rooms' }; // 메뉴에 없는 화면은 어느 메뉴에 속하나
 const ROLE_NAME = { admin: '관리자', teacher: '교사', student: '학생', guardian: '학부모' };
 
 function topbar() {
   const me = S.me, staff = me?.role !== 'student', cur = S.view === 'feed' && staff ? 'rooms' : S.view === 'session' ? (staff ? 'rooms' : 'groups') : PARENT[S.view] ?? S.view;
-  const nav = me ? NAV[me.role].filter(([v]) => (me.role === 'student' ? (me.profile || v === 'profile') && !(me.demo && v === 'profile') : v !== 'gfinals' || S.children?.length)) : [];
+  const nav = me ? NAV[me.role].filter(([v]) => (me.role === 'student' ? (me.profile || v === 'profile') && !(me.demo && v === 'profile') && (me.stage3 || v !== 'groups') : v !== 'gfinals' || S.children?.length)) : [];
   const label = !me ? '' : me.role === 'student' ? (me.profile ? studentLabel(me.profile) : '') : esc(me.role === 'teacher' ? me.name : me.email);
   const demo = me?.demo ? '<button class="btn sm primary" data-act="endDemo">시범 마치기</button>' : me?.role === 'teacher' || me?.role === 'admin' ? '<button class="btn sm" data-act="openDemo">교사 시범</button>' : '';
   return `<header class="topbar"><div class="topbar-inner"><a class="brand" href="./"><span class="brand-mark">${LOGO}</span>책나래</a>
@@ -79,7 +80,7 @@ setup({
     pubs: () => { S.pubs = null; },
   },
   loaders: {
-    home: async () => { bkSync(); const [, reviews, list] = await Promise.all([loadRooms(), api.myReviews(), api.myGifts()]); return { home: { reviews, gifts: list } }; },
+    home: async () => { bkSync(); const [, reviews, list] = await Promise.all([loadRooms(), api.myReviews(), S.me.stage3 ? api.myGifts() : []]); return { home: { reviews, gifts: list } }; },
     srooms: async () => { const [, reviews] = await Promise.all([loadRooms(), api.myReviews()]); return { home: { reviews } }; },
     editor: async () => {
       if (S.review) return {};
@@ -93,12 +94,14 @@ setup({
     dash: async () => { const [rooms, dash] = await Promise.all([api.listRooms(S.me), api.dashboard(S.dashFilter)]); return { rooms, dash }; },
     student: async () => ({ ov: await api.studentOverview(S.ovId) }),
     rooms: async () => { const [rooms, giftAllowed] = await Promise.all([api.listRooms(S.me), api.giftAllowed()]); return { rooms, giftAllowed }; },
-    roster: async () => { const [rooms, roster, list] = await Promise.all([api.listRooms(S.me), api.roster(S.rosterId), api.teacherGroups(S.rosterId)]); return { rooms, roster, rosterTeams: list.filter((g) => g.kind === 'team') }; },
+    roster: async () => { const [rooms, roster, list] = await Promise.all([api.listRooms(S.me), api.roster(S.rosterId), S.me.stage3 ? api.teacherGroups(S.rosterId) : []]); return { rooms, roster, rosterTeams: list.filter((g) => g.kind === 'team') }; },
     groups: async () => { const [, list] = await Promise.all([loadRooms(), api.myGroups()]); return { groups: list }; },
     tgroups: async () => { const [rooms, roster, list] = await Promise.all([api.listRooms(S.me), api.roster(S.tgRoom), api.teacherGroups(S.tgRoom)]); return { rooms, tgroups: { roster, groups: list } }; },
     session: loadSession,
     prompts: async () => { const [rooms, settings] = await Promise.all([api.listRooms(S.me), api.listSettings()]); return { rooms, settings }; },
     teachers: async () => { const [teachers, giftAllowed] = await Promise.all([api.listTeachers(), api.giftAllowed()]); return { teachers, giftAllowed }; },
+    // 관리자가 한 번 쓰는 화면이라 열 때만 받아 옴
+    legacy: async () => { const [legacy, teachers, stage3Open] = await Promise.all([import('./views/legacy.js'), api.listTeachers(), api.stage3Open()]); return { legacy, teachers, stage3Open }; },
     gfinals: loadFinals,
     gcode: async () => ({ children: await api.myChildren() }),
   },
@@ -223,6 +226,7 @@ const ACT = {
     await reload();
     toast(`${res.moved}명을 ‘${to.name}’(으)로 옮겼어요.${res.works ? ` 서평 ${res.works}편도 함께 옮겼어요.` : ''}`);
   },
+  legacyDo: (el) => S.legacy.actions[el.dataset.do](el),
   toggleTeacher: async (el) => {
     const t = S.teachers.find((x) => x.person_id === el.dataset.id);
     if (t.active && !(await confirmBox(`<b>${esc(t.name)}</b> 선생님의 사용을 중지할까요? 수업방과 학생 자료를 볼 수 없게 돼요.`, '사용 중지', true))) return;
@@ -299,6 +303,8 @@ const CHANGE = {
   feedRoom: (t) => { S.feedRoom = t.value; S.feedAssign = 'all'; S.feed = null; render(); return reload(); },
   feedAssign: (t) => { S.feedAssign = t.value; render(); },
   amKind: (t) => { $('#amText').value = jq(t.value).text; },
+  legacyFile: (t) => S.legacy.pickFile(t.files[0]),
+  'legacy-t': (t) => S.legacy.pickTeacher(t),
   giftAll: (t) => giftAll(t.checked),
   'gift-k': () => giftCount(),
   'gift-j': () => giftCount(),

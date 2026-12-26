@@ -46,7 +46,7 @@ export function tailsSection(r) {
 /** 교사 화면 */
 export function tailsTeacherBlock(r) {
   if (!r.tails?.length) return '';
-  return `<div class="tr-stage u-c-0f766e"><h4>모둠 친구의 꼬리 질문 (${r.tails.length})</h4>${r.tails.map((t) => `<div class="tr-q"><div class="qt">${esc(slotTitle(r.genre, t.slot))} · ${esc(t.author)}</div><div class="a">${esc(t.text)}${t.reply ? `<br><span class="muted">↳ 학생 답: ${esc(t.reply)}</span>` : ''}</div></div>`).join('')}</div>`;
+  return `<div class="tr-stage u-c-0f766e"><h4>모둠 친구의 꼬리 질문 (${r.tails.length})</h4>${r.tails.map((t) => `<div class="tr-q"><div class="qt">${esc(slotTitle(r.genre, t.slot))} · ${esc(t.author)}</div><div class="a">${esc(t.text)}${t.reply ? `<br><span class="muted">↳ 학생 답: ${esc(t.reply)}</span>` : ''}</div>${r.canEdit ? `<button class="btn ghost sm" data-act="trTailDel" data-id="${esc(t.id)}">지우기</button>` : ''}</div>`).join('')}</div>`;
 }
 
 const redraw = () => (S.tab === 'feedback' ? keepHtml($('#edBody'), feedbackTab()) : rerenderPanel());

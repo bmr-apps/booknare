@@ -11,7 +11,7 @@ import { litView } from '../review/literature.js';
 import { myqTeacherBlock } from '../review/questions.js';
 import { tailsTeacherBlock } from '../review/tails.js';
 import { S } from '../state.js';
-import { $, closeModal, esc, fail, loadingBox, openModal, redrawModal, shortTime, toast } from '../ui.js';
+import { $, closeModal, confirmBox, esc, fail, loadingBox, openModal, redrawModal, shortTime, toast } from '../ui.js';
 import { pubFbItem } from './peers.js';
 
 /* ═══════════════════════ 교사: 현황판 ═══════════════════════ */
@@ -60,7 +60,7 @@ export function studentOverviewView() {
   const p = o.profile;
   out += '<div class="ov-head"><h1>' + esc(p.name) + '</h1>' + (o.demo ? '<span class="chip demo">교사 시범</span>' : '<span class="muted">(' + esc(p.cohort) + ')기 ' + esc(p.class_no) + '반 ' + esc(p.number) + '번</span>') +
     '<span class="small muted">' + o.rooms.map(r => esc(roomTitle(r))).join(' · ') + '</span></div>';
-  const tabs = [['reviews', '서평', o.reviews.length], ['journals', '독서 일지', o.journals.length], ['discuss', '모둠 토의', o.discuss.length]];
+  const tabs = [['reviews', '서평', o.reviews.length], ['journals', '독서 일지', o.journals.length], ...(S.me.stage3 ? [['discuss', '모둠 토의', o.discuss.length]] : [])];
   out += '<div class="tabs">' + tabs.map(t => '<button data-act="ovTab" data-k="' + t[0] + '" class="' + (S.ovTab === t[0] ? 'on' : '') + '">' + t[1] + ' <span class="pill-n">' + t[2] + '</span></button>').join('') + '</div>';
   const empty = m => '<div class="empty">' + m + '</div>';
   if (S.ovTab === 'reviews') out += o.reviews.length ? '<p class="small muted u-mb-8">서평을 누르면 내용을 보고 피드백을 쓸 수 있어요.</p><div class="rchips">' + o.reviews.map(rchip).join('') + '</div>' : empty('아직 쓴 서평이 없어요.');
@@ -196,5 +196,17 @@ Object.assign(actions, {
     S.tr.guardianFb.find((f) => f.id === el.dataset.id).hidden = hide;
     renderTR();
     toast(hide ? '학생에게 보이지 않게 숨겼어요.' : '학생에게 다시 보여요.');
+  },
+});
+Object.assign(actions, {
+  trTailDel: async (el) => {
+    const r = S.tr, id = el.dataset.id;
+    // 확인창은 이 창을 덮어쓰므로, 묻고 나서 다시 그림
+    saveTRDraft();
+    const yes = await confirmBox('이 꼬리 질문을 지울까요? 학생이 쓴 답도 함께 사라져요.', '지우기', true);
+    try {
+      if (yes) { await api.deleteTail(id); r.tails = r.tails.filter((t) => t.id !== id); }
+    } finally { if (S.tr === r) renderTR(); }
+    if (yes) toast('꼬리 질문을 지웠어요.');
   },
 });
